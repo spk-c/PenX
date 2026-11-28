@@ -73,7 +73,7 @@ by itself satisfy the new milestone's tests, safeguards and field criteria.
 | PX-503 | Blocked/dependent | Depends on accepted PX-104/201 and localhost controls |
 | PX-504 | Not accepted | Native ARM64 runtime and artifact field matrix pending |
 | PX-505 | Blocked/dependent | Blocked on opted-in recurring and delta notifications |
-| PX-506 | Partial source | [#221](https://github.com/spk-c/PenX/pull/221) adds synthetic history paging and warmups, five CI samples and optional offline runtime measurement; comparable budget/dashboard and broader acceptance pending |
+| PX-506 | Partial source | [#221](https://github.com/spk-c/PenX/pull/221) adds synthetic history paging and warmups, five CI samples and optional offline runtime measurement; [#234](https://github.com/spk-c/PenX/pull/234) adds long-report stress (1000-finding HTML/PDF) and regression thresholds; comparable budget/dashboard and broader acceptance pending |
 | PX-507 | Partial source | [#212](https://github.com/spk-c/PenX/pull/212) changes WinGet drafts to per-user Inno and documents synthetic VM retention; publication, signing, migration and owner sign-off pending |
 
 The [#138 CI repair](https://github.com/spk-c/PenX/pull/138) switched transiently failing Kali mirror installs to a bounded signed-repository CDN fallback. This is infrastructure work, not a roadmap item or a new release.
@@ -349,7 +349,7 @@ All additions must use explicit authorization, fixed bounded probes and conserva
 
 ### PX-506 — Performance and dependency budget dashboard (P2, M)
 **Scope:** Add repeatable CLI/import latency, memory peak, scanner dispatch budget, report generation, package size and test runtime tracking.
-**Done:** Historical baselines show stable comparable hardware/fixture info; regression thresholds recorded before optimizations; benchmark artifacts sanitized.
+**Done:** Historical baselines show stable comparable hardware/fixture info; regression thresholds recorded before optimizations; benchmark artifacts sanitized; long-report stress workload (1000-finding HTML/PDF) and regression thresholds added (#234).
 **Tests:** Multi-platform synthetic benchmark runs, RSS limits, long report stress and fail-open benchmark outage (without hiding CI failures).
 
 ### PX-507 — Trusted distribution integrations (P3, M)
