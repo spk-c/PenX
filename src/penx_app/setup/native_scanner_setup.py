@@ -20,7 +20,7 @@ from urllib.parse import urlsplit
 import requests
 
 from penx_app.app_paths import APP_ROOT
-from penx_app.scanners.native_web_scanners import find_native, nuclei_templates, has_nuclei_templates, template_install_directory, pin_nuclei_templates
+from penx_app.scanners.native_web_scanners import find_native, nuclei_templates, has_nuclei_templates, template_install_directory, pin_nuclei_templates, verify_nuclei_template_manifest
 
 SOURCES = {
     "nuclei": "projectdiscovery/nuclei",
@@ -190,15 +190,11 @@ def install_nuclei_templates(executable: str, directory: Path) -> bool:
         print(f"[WARN] Nuclei updater finished, but no YAML templates were found in {directory}.")
         return False
     try:
-        marker.unlink()
-    except OSError as exc:
-        print(f"[WARN] Cannot finalize Nuclei template installation: {exc}")
-        return False
-    try:
-        # Pin the exact set that was just installed so later drift is detected.
+        # Keep the incomplete marker until the new set is successfully pinned.
         pin_nuclei_templates(directory)
+        marker.unlink()
     except (ValueError, OSError) as exc:
-        print(f"[WARN] Cannot pin Nuclei template set: {exc}")
+        print(f"[WARN] Cannot finalize and pin Nuclei template set: {exc}")
         return False
     print(f"[OK] Nuclei templates installed and pinned: {directory}")
     return True
@@ -233,7 +229,14 @@ def main() -> int:
         print("[OK] Native scanner executables are present.")
 
     nuclei = find_native("nuclei")
-    if nuclei and nuclei_templates() is None:
+    existing = nuclei_templates() if nuclei else None
+    if existing is not None:
+        verified, note = verify_nuclei_template_manifest(existing)
+        if not verified:
+            print(f"[WARN] Existing Nuclei templates require explicit review: {note}")
+            print(f'After reviewing the set, run PenX.exe nuclei pin "{existing}"')
+            failures += 1
+    if nuclei and existing is None:
         print("Nuclei has no templates. Download official nuclei-templates separately?")
         print("Templates are maintained externally; review and update them before use.")
         try:
