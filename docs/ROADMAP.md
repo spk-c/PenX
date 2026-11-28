@@ -69,7 +69,7 @@ by itself satisfy the new milestone's tests, safeguards and field criteria.
 | PX-404 | Blocked/dependent | Second-pass disagreement dependent on source grounding |
 | PX-405 | Not accepted | Provider freshness/applicability proof pending |
 | PX-501 | Partial source | Manual-only SARIF workflow source merged, end-to-end field proof absent |
-| PX-502 | Not accepted | [#216](https://github.com/spk-c/PenX/pull/216) adds existing profile-import safety fixtures; full safe bundle import/export remains unimplemented |
+| PX-502 | Not accepted | [#216](https://github.com/spk-c/PenX/pull/216) adds profile-import safety fixtures; [#233](https://github.com/spk-c/PenX/pull/233) adds bounded offline assessment-bundle export/import and the standard machine report (JSON/SARIF) derived from a validated bundle; automatic import/merge of stored records and path hardening remain |
 | PX-503 | Blocked/dependent | Depends on accepted PX-104/201 and localhost controls |
 | PX-504 | Not accepted | Native ARM64 runtime and artifact field matrix pending |
 | PX-505 | Blocked/dependent | Blocked on opted-in recurring and delta notifications |
@@ -328,8 +328,8 @@ All additions must use explicit authorization, fixed bounded probes and conserva
 
 ### PX-502 — Interoperable import/export bundles (P2, M)
 **Scope:** Versioned offline exchange of approved assessment findings, evidence anchors, machine reports and corrections, with integrity manifest and redaction.
-**Done:** Round-trip compatible, no path traversal/zip bombs/duplicate-key bypass, separate human annotations, no automatic merging of ambiguous findings.
-**Tests:** Golden export/import, corrupt archive, malicious paths, schema downgrade, PII redaction.
+**Done:** Round-trip compatible, no path traversal/zip bombs/duplicate-key bypass, separate human annotations, no automatic merging of ambiguous findings; the standard machine report (JSON/SARIF) can be regenerated from a validated bundle (raw evidence is not carried by the bundle, so the regenerated report leaves it empty and derives the rule from each finding name).
+**Tests:** Golden export/import, corrupt archive, malicious paths, schema downgrade, PII redaction, bundle-to-report round-trip parity with the session report and SARIF.
 
 ### PX-503 — Local-only read-only report viewer (P3, L; depends on PX-104/201)
 **Scope:** Optional browser interface bound to 127.0.0.1, ideally serving generated static reports or read-only indexed views; no remote listening, scanning or admin endpoint by default.
