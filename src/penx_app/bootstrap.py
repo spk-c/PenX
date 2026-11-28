@@ -13,6 +13,8 @@ USAGE = ('[--help | --version | --check | --setup-status | --setup | '
          '[--consent] | scan --target HOST --authorized [--profile ID] '
          '[--project NAME] [--output DIR] [--format json|sarif|both] | '
          'profiles --validate FILE | profiles --export ID | '
+         'bundle --export SESSION [--redact] [--output DIR] | '
+         'bundle --import-file FILE [--report] [--format json|sarif] [--output DIR] | '
          'guided [--target HOST] [--output DIR] | review-scan FILE --model ID | '
          'browser-preview --url http://127.0.0.1:PORT/ --authorized --consent | '
          'api-map --file LOCAL_OPENAPI.json [--output DIR] | '
@@ -20,6 +22,7 @@ USAGE = ('[--help | --version | --check | --setup-status | --setup | '
          'evidence verify (--metadata FILE | --session ID --sqlite-db FILE | --session ID --mariadb-host LOOPBACK --mariadb-db DB --mariadb-user USER) --artifacts DIR | '
            'history list --sqlite-db FILE [--limit N] [--before-id ID] [--target EXACT] [--show-target] | '
            'sbom <inspect|compare-osv> --file PATH [--osv-file LOCAL.json] | '
+           'config lint --file PATH | '
            'nuclei <pin|verify> <DIRECTORY> [--version VERSION] | '
            'project <create|add|list|check|preview> | '
            'backup <create|verify|preview|restore|mariadb-create|mariadb-verify|mariadb-verify-pinned|mariadb-preview|mariadb-dump-inspect|mariadb-restore-plan|mariadb-restore-preflight|mariadb-restore-audit> ...]')
@@ -82,6 +85,9 @@ def main() -> int:
         if command == '--export-session':
             from penx_app.reporting.machine_reports import export_cli
             return export_cli(args[1:])
+        if command == 'bundle':
+            from penx_app.reporting.assessment_bundle import main as bundle_main
+            return bundle_main(args[1:])
         if command == '--php2shell-audit':
             from penx_app.cli.php2shell_audit_cli import audit_cli
             return audit_cli(args[1:])
@@ -118,6 +124,9 @@ def main() -> int:
         if command == 'sbom':
             from penx_app.application.sbom_inspection import main as sbom_main
             return sbom_main(args[1:])
+        if command == 'config':
+            from penx_app.application.local_config_cli import main as config_main
+            return config_main(args[1:])
         if command == 'nuclei':
             from penx_app.application.nuclei_template_policy import main as nuclei_main
             return nuclei_main(args[1:])
