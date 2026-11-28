@@ -112,6 +112,15 @@ class NvdCandidatesFreshnessTests(unittest.TestCase):
             self.assertIn("cache fresh", candidate["source_freshness"])
             self.assertIn("86400s TTL", candidate["source_freshness"])
 
+    def test_production_cache_miss_remains_live_after_store(self):
+        product = parse_nmap_services(SAMPLE_XML, max_services=1)[0]
+        with patch("penx_app.intelligence.cve_engine._fetch_nvd", return_value=(record(),)) as fetch:
+            first, _ = nvd_candidates(product)
+            second, _ = nvd_candidates(product)
+        self.assertIn("live fetch", first[0]["source_freshness"])
+        self.assertIn("cache fresh", second[0]["source_freshness"])
+        fetch.assert_called_once()
+
     def test_live_fetch_reports_live(self):
         product = parse_nmap_services(SAMPLE_XML, max_services=1)[0]
         candidates, warn = nvd_candidates(
