@@ -312,17 +312,21 @@ def _memory_nvd(cpe: str, api_key: str) -> tuple[dict, ...]:
 _memory_nvd.cache_clear = _memory_nvd_epoch.cache_clear  # type: ignore[attr-defined]
 
 
-def _cached_nvd(cpe: str, api_key: str) -> tuple[dict, ...]:
-    """Use only fresh disk entries and bypass permanent memory caching when enabled."""
-    from penx_app.intelligence.nvd_disk_cache import enabled as disk_cache_enabled
-    if not disk_cache_enabled():
-        return _memory_nvd(cpe, api_key)
+def _cached_nvd_with_source(cpe: str, api_key: str) -> tuple[tuple[dict, ...], str]:
+    """Record the source at the point where catalogue data is selected."""
+    if not nvd_disk_cache.enabled():
+        # The existing epoch cache does not expose per-call hit metadata.
+        return _memory_nvd(cpe, api_key), "NVD memory-cache or live fetch (24h window)"
     cached = load_nvd_cache(cpe)
     if cached is not None:
-        return cached
+        return cached, f"NVD cache fresh ({nvd_disk_cache.TTL_SECONDS}s TTL)"
     result = _fetch_nvd(cpe, api_key)
     store_nvd_cache(cpe, result)
-    return result
+    return result, "NVD live fetch (no fresh cached source)"
+
+
+def _cached_nvd(cpe: str, api_key: str) -> tuple[dict, ...]:
+    return _cached_nvd_with_source(cpe, api_key)[0]
 
 
 # Keep existing test/caller cache reset API for the disabled-memory-cache path.
@@ -364,16 +368,13 @@ def nvd_candidates(product: Product, *, api_key: str = "",
                    http_get: Callable | None = None) -> tuple[list[dict], str]:
     try:
         # Injected clients bypass production memory and disk caches.
-        results = (_cached_nvd(product.cpe, api_key) if http_get is None
-                   else _fetch_nvd(product.cpe, api_key, http_get=http_get))
+        if http_get is None:
+            results, source_freshness = _cached_nvd_with_source(product.cpe, api_key)
+        else:
+            results = _fetch_nvd(product.cpe, api_key, http_get=http_get)
+            source_freshness = "NVD live fetch (injected client)"
     except (requests.RequestException, ValueError, KeyError, TypeError):
         return [], "NVD unavailable for " + product.cpe
-    # Report whether the NVD data came from the bounded disk cache (fresh) or a
-    # live fetch; an expired cache entry is never used to assert current status.
-    freshness = nvd_disk_cache.freshness(product.cpe) if http_get is None else None
-    source_freshness = (f"NVD cache fresh ({freshness['age_seconds']}s old, "
-                        f"{freshness['ttl_seconds']}s TTL)" if freshness
-                        else "NVD live fetch (no fresh cached source)")
     candidates = []
     malformed = False
     for item in results:
