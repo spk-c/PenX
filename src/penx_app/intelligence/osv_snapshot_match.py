@@ -54,7 +54,7 @@ def _semver(value: str) -> tuple:
     match = _SEMVER.fullmatch(value) if isinstance(value, str) and len(value) <= 128 else None
     if not match:
         raise SBOMError("Invalid SEMVER version")
-    pre = []
+    pre: list[tuple[int, int] | tuple[int, str]] = []
     for part in (match.group(4) or "").split(".") if match.group(4) else ():
         if part.isdigit():
             if len(part) > 1 and part.startswith("0"):
@@ -68,15 +68,15 @@ def _semver(value: str) -> tuple:
 
 def _parse_range_spans(ranges: list) -> list[tuple[tuple, tuple | None, bool]]:
     """Parse ordered OSV introduced/fixed/last_affected/limit events."""
-    spans = []
+    spans: list[tuple[tuple, tuple | None, bool]] = []
     for range_entry in ranges:
         if not isinstance(range_entry, dict) or range_entry.get("type") != "SEMVER":
             raise SBOMError("Unsupported OSV range type")
         events = range_entry.get("events")
         if not isinstance(events, list) or not events or len(events) > MAX_RANGE_EVENTS_PER_ENTRY:
             raise SBOMError("Invalid OSV range events")
-        start = None
-        previous = None
+        start: tuple | None = None
+        previous: tuple | None = None
         for event in events:
             if not isinstance(event, dict) or len(event) != 1:
                 raise SBOMError("Invalid OSV range event")
