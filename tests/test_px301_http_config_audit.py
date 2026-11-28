@@ -215,5 +215,19 @@ class NegativeTests(unittest.TestCase):
         self.assertEqual(policy_exit(result, report['findings'], 'high'), 0)
 
 
-if __name__ == '__main__':
+class HttpOriginRegressionTests(unittest.TestCase):
+    def test_scheme_and_port_are_part_of_origin(self):
+        from penx_app.application.scanner_observations import _same_origin
+        self.assertFalse(_same_origin("http://example.test/a", "https://example.test"))
+        self.assertFalse(_same_origin("https://example.test:444/a", "https://example.test"))
+        self.assertTrue(_same_origin("/next", "https://example.test"))
+        self.assertTrue(_same_origin("https://example.test:443/a", "https://example.test"))
+
+    def test_cache_control_is_response_local(self):
+        report = report_for("HTTP 200 -> https://example.test\nCache-Control: public\n"
+                            "HTTP 200 -> https://example.test/private\nCache-Control: no-store\n")
+        self.assertIn("PENX-http-cache-public", rules(report))
+
+
+if __name__ == "__main__":
     unittest.main()
