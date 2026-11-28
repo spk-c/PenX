@@ -5,6 +5,8 @@ URLs inside template/wordlist arguments. These helpers never run commands.
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import os
 from pathlib import Path
 import re
@@ -14,6 +16,7 @@ import subprocess
 from urllib.parse import urlsplit
 
 from penx_app.app_paths import APP_ROOT
+from penx_app.domain.local_review import strict_json
 from penx_app.scanners.process_runner import _child_env
 from penx_app.scanners.endpoint_inventory import _safe_probe_path
 from penx_app.scanners.jsonl import load_record
@@ -104,6 +107,131 @@ def nuclei_templates() -> Path | None:
     choices = ([selected] if os.getenv("PENX_NUCLEI_TEMPLATES", "").strip()
                else [selected, Path.home() / "nuclei-templates"])
     return next((folder for folder in choices if has_nuclei_templates(folder)), None)
+
+
+# Template set policy (PX-307): the pinned manifest must match the on-disk
+# template set before Nuclei runs. The hash covers only regular, non-hidden
+# files so the manifest and the update-incomplete marker are excluded.
+NUCLEI_MANIFEST_NAME = ".penx-nuclei-manifest.json"
+NUCLEI_MANIFEST_SCHEMA = "penx-nuclei-templates-v1"
+MAX_NUCLEI_TEMPLATE_FILES = 2000
+_NUCLEI_TEMPLATE_CHUNK = 65536
+_MAX_NUCLEI_TEMPLATE_VERSION = 128
+
+
+def nuclei_template_manifest_path(directory: Path) -> Path:
+    return Path(directory) / NUCLEI_MANIFEST_NAME
+
+
+def _iter_template_files(directory: Path) -> list[Path]:
+    """Regular, non-hidden files under directory, ordered by relative path."""
+    directory = Path(directory)
+    files = []
+    for path in directory.rglob("*"):
+        if path.is_symlink() or not path.is_file():
+            continue
+        relative = path.relative_to(directory)
+        if any(part.startswith(".") for part in relative.parts):
+            continue
+        files.append((relative.as_posix(), path))
+    files.sort(key=lambda item: item[0])
+    return [path for _, path in files]
+
+
+def compute_nuclei_template_hash(directory: Path) -> str:
+    """Deterministic SHA-256 over the template set, bounded by file count."""
+    directory = Path(directory)
+    if not directory.is_dir():
+        raise ValueError("Nuclei templates directory is not a directory")
+    files = _iter_template_files(directory)
+    if not files:
+        raise ValueError("Nuclei templates directory contains no templates")
+    if len(files) > MAX_NUCLEI_TEMPLATE_FILES:
+        raise ValueError(
+            "Nuclei template set exceeds the bounded file limit of "
+            f"{MAX_NUCLEI_TEMPLATE_FILES} files")
+    digest = hashlib.sha256()
+    for path in files:
+        relative = path.relative_to(directory).as_posix()
+        digest.update(relative.encode("utf-8"))
+        digest.update(b"\x00")
+        try:
+            with open(path, "rb") as handle:
+                while chunk := handle.read(_NUCLEI_TEMPLATE_CHUNK):
+                    digest.update(chunk)
+        except OSError as exc:
+            raise ValueError(f"Cannot read Nuclei template file: {exc}") from exc
+        digest.update(b"\x00")
+    return digest.hexdigest()
+
+
+def pin_nuclei_templates(directory: Path, version: str | None = None) -> dict:
+    """Record a pinned template set (version label + SHA-256 + file count)."""
+    if version is not None and (not isinstance(version, str) or not version.strip()
+            or len(version) > _MAX_NUCLEI_TEMPLATE_VERSION):
+        raise ValueError(
+            "Nuclei template version must be a non-empty string of at most "
+            f"{_MAX_NUCLEI_TEMPLATE_VERSION} characters")
+    sha = compute_nuclei_template_hash(directory)
+    manifest: dict = {"schema": NUCLEI_MANIFEST_SCHEMA, "sha256": sha,
+                      "template_count": len(_iter_template_files(Path(directory)))}
+    if version is not None:
+        manifest["version"] = version
+    path = nuclei_template_manifest_path(Path(directory))
+    path.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n",
+                    encoding="utf-8")
+    return manifest
+
+
+def read_nuclei_manifest(directory: Path) -> dict | None:
+    """Parse and validate a pinned template manifest; None when absent/invalid."""
+    path = nuclei_template_manifest_path(Path(directory))
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        return None
+    try:
+        value = strict_json(text)
+    except ValueError:
+        return None
+    if not isinstance(value, dict):
+        return None
+    if set(value) not in ({"schema", "sha256", "template_count"},
+                         {"schema", "sha256", "template_count", "version"}):
+        return None
+    if value.get("schema") != NUCLEI_MANIFEST_SCHEMA:
+        return None
+    sha = value.get("sha256")
+    if not isinstance(sha, str) or not re.fullmatch(r"[a-f0-9]{64}", sha):
+        return None
+    count = value.get("template_count")
+    if not isinstance(count, int) or isinstance(count, bool) or count < 0:
+        return None
+    if "version" in value:
+        version = value["version"]
+        if not isinstance(version, str) or not version.strip() \
+                or len(version) > _MAX_NUCLEI_TEMPLATE_VERSION:
+            return None
+    return value
+
+
+def verify_nuclei_template_manifest(directory: Path) -> tuple[bool, str]:
+    """Return (ok, reason) for a pinned, unmodified template set."""
+    directory = Path(directory)
+    if not directory.is_dir():
+        return False, "Nuclei templates directory is not a directory"
+    manifest = read_nuclei_manifest(directory)
+    if manifest is None:
+        return False, "Nuclei template manifest is missing or invalid"
+    try:
+        current = compute_nuclei_template_hash(directory)
+    except ValueError as exc:
+        return False, str(exc)
+    if current != manifest["sha256"]:
+        return False, "Nuclei template set was modified after pinning"
+    if manifest["template_count"] != len(_iter_template_files(directory)):
+        return False, "Nuclei template count does not match the manifest"
+    return True, "Nuclei template set is pinned and verified"
 
 
 def nuclei_args(executable: str, origin: str, templates: Path | None = None) -> list[str]:

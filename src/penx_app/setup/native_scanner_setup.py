@@ -20,7 +20,7 @@ from urllib.parse import urlsplit
 import requests
 
 from penx_app.app_paths import APP_ROOT
-from penx_app.scanners.native_web_scanners import find_native, nuclei_templates, has_nuclei_templates, template_install_directory
+from penx_app.scanners.native_web_scanners import find_native, nuclei_templates, has_nuclei_templates, template_install_directory, pin_nuclei_templates
 
 SOURCES = {
     "nuclei": "projectdiscovery/nuclei",
@@ -194,7 +194,13 @@ def install_nuclei_templates(executable: str, directory: Path) -> bool:
     except OSError as exc:
         print(f"[WARN] Cannot finalize Nuclei template installation: {exc}")
         return False
-    print(f"[OK] Nuclei templates installed: {directory}")
+    try:
+        # Pin the exact set that was just installed so later drift is detected.
+        pin_nuclei_templates(directory)
+    except (ValueError, OSError) as exc:
+        print(f"[WARN] Cannot pin Nuclei template set: {exc}")
+        return False
+    print(f"[OK] Nuclei templates installed and pinned: {directory}")
     return True
 
 def main() -> int:

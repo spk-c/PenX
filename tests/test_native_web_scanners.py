@@ -81,6 +81,8 @@ class NativeWebScannerTests(unittest.TestCase):
         from penx_app.scanners.tools import run_nuclei
         with patch("penx_app.scanners.tools.find_native", return_value="nuclei.exe"), \
              patch("penx_app.scanners.tools.nuclei_templates", return_value=Path("fixtures/templates")), \
+             patch("penx_app.scanners.tools.verify_nuclei_template_manifest",
+                   return_value=(True, "pinned and verified")), \
              patch("penx_app.scanners.tools.run_tool", return_value=ScannerOutput(
                  "[!] Tool returned no output.", status="FAILED", evidence=False)):
             outcome = run_nuclei("example.test")
@@ -129,7 +131,9 @@ class NativeWebScannerTests(unittest.TestCase):
     def test_nuclei_metadata_only_not_payload(self):
         raw = '{"template-id":"CVE-2026-12345","info":{"severity":"medium","name":"Test"},"matched-at":"https://example.test","response":"PRIVATE_PAYLOAD"}'
         with patch("penx_app.scanners.tools.find_native", return_value="nuclei.exe"), patch(
-                "penx_app.scanners.tools.nuclei_templates", return_value=Path("fixtures/nuclei-templates")), patch(
+                "penx_app.scanners.tools.nuclei_templates", return_value=Path("fixtures/nuclei-templates")), \
+                patch("penx_app.scanners.tools.verify_nuclei_template_manifest",
+                      return_value=(True, "pinned and verified")), patch(
                 "penx_app.scanners.tools.run_tool", return_value=raw
         ):
             output = run_nuclei("example.test")

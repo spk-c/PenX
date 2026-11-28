@@ -33,7 +33,7 @@ from penx_app.config import NMAP_PATH, NIKTO_PATH, WHATWEB_PATH
 from penx_app.scanners.scanner_targets import normalize_host, normalize_web_target, target_urls, MAX_CIDR_ADDRESSES
 from penx_app.scanners.project_rate import project_rate_before_io
 from penx_app.scanners.scanner_runtime import find_runtime, executable_env, find_nmap, npcap_present
-from penx_app.scanners.native_web_scanners import find_native, web_endpoint, nuclei_args, httpx_args, ffuf_args, ffuf_words, nuclei_templates, subfinder_args, katana_args, summarize_output
+from penx_app.scanners.native_web_scanners import find_native, web_endpoint, nuclei_args, httpx_args, ffuf_args, ffuf_words, nuclei_templates, subfinder_args, katana_args, summarize_output, verify_nuclei_template_manifest
 from penx_app.scanners.endpoint_inventory import EndpointInventory, load_inventory, save_inventory, normalize_discovery
 from penx_app.scanners.jsonl import load_record
 
@@ -634,6 +634,17 @@ def _run_native_web_scanner(scanner: str, target: str, *, cancel_event=None) -> 
                     "[!] Nuclei templates are not installed. Run PenX.exe --setup-native "
                     "to install templates with consent, or set PENX_NUCLEI_TEMPLATES "
                     "to a vetted local templates directory. No Nuclei scan was run.",
+                    status="FAILED", evidence=False,
+                    reason="missing_dependency")
+            verified, note = verify_nuclei_template_manifest(templates)
+            if not verified:
+                # The pinned/verified template set is a required dependency for
+                # Nuclei; the closed reason vocabulary has no separate code for
+                # an unpinned revision, so it is reported as missing_dependency.
+                return ScannerOutput(
+                    f"[!] Nuclei template set is not verified: {note}. "
+                    "Run PenX.exe --setup-native to pin the approved templates, or pin "
+                    "a vetted local set. No Nuclei scan was run.",
                     status="FAILED", evidence=False,
                     reason="missing_dependency")
             args = nuclei_args(executable, origin, templates)
