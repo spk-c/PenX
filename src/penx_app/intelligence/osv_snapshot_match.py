@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
-from packaging.version import InvalidVersion, Version
 
 from penx_app.intelligence.sbom_inventory import (
     SBOMError, _load_file, _ALLOWED_VERSION, _PYPI, _NPM, inspect_sbom,
@@ -44,53 +43,68 @@ def _osv_name(package: object) -> tuple[str, str] | None:
     return None
 
 
-def _parse_range_spans(ranges: list) -> list[tuple[Version, Version | None]]:
-    """Parse OSV SEMVER range entries into (introduced, ended) spans.
+_SEMVER = re.compile(
+    r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)"
+    r"(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?"
+    r"(?:\+([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?\Z"
+)
 
-    Fail-closed: only SEMVER ranges with parseable PEP 440 bounds are
-    accepted; anything else raises SBOMError.
-    """
-    spans: list[tuple[Version, Version | None]] = []
+
+def _semver(value: str) -> tuple:
+    match = _SEMVER.fullmatch(value) if isinstance(value, str) and len(value) <= 128 else None
+    if not match:
+        raise SBOMError("Invalid SEMVER version")
+    pre = []
+    for part in (match.group(4) or "").split(".") if match.group(4) else ():
+        if part.isdigit():
+            if len(part) > 1 and part.startswith("0"):
+                raise SBOMError("Invalid SEMVER numeric prerelease")
+            pre.append((0, int(part)))
+        else:
+            pre.append((1, part))
+    return (int(match.group(1)), int(match.group(2)), int(match.group(3)),
+            not bool(match.group(4)), tuple(pre))
+
+
+def _parse_range_spans(ranges: list) -> list[tuple[tuple, tuple | None, bool]]:
+    """Parse ordered OSV introduced/fixed/last_affected/limit events."""
+    spans = []
     for range_entry in ranges:
-        if not isinstance(range_entry, dict):
-            raise SBOMError("Invalid OSV range record")
-        if range_entry.get("type") != "SEMVER":
+        if not isinstance(range_entry, dict) or range_entry.get("type") != "SEMVER":
             raise SBOMError("Unsupported OSV range type")
         events = range_entry.get("events")
-        if (not isinstance(events, list) or not events
-                or len(events) > MAX_RANGE_EVENTS_PER_ENTRY):
+        if not isinstance(events, list) or not events or len(events) > MAX_RANGE_EVENTS_PER_ENTRY:
             raise SBOMError("Invalid OSV range events")
+        start = None
+        previous = None
         for event in events:
-            if not isinstance(event, dict):
+            if not isinstance(event, dict) or len(event) != 1:
                 raise SBOMError("Invalid OSV range event")
-            introduced = event.get("introduced")
-            if not isinstance(introduced, str):
-                raise SBOMError("Missing OSV range introduced version")
-            try:
-                start = Version(introduced)
-            except InvalidVersion:
-                raise SBOMError("Invalid OSV range introduced version") from None
-            ended = event.get("ended")
-            end: Version | None = None
-            if ended is not None:
-                if not isinstance(ended, str):
-                    raise SBOMError("Invalid OSV range ended version")
-                try:
-                    end = Version(ended)
-                except InvalidVersion:
-                    raise SBOMError("Invalid OSV range ended version") from None
-                if end <= start:
+            key, value = next(iter(event.items()))
+            if key == "introduced":
+                current = (-1, 0, 0, False, ()) if value == "0" else _semver(value)
+                if start is not None or (previous is not None and current < previous):
+                    raise SBOMError("Invalid OSV range ordering")
+                start = current
+            elif key in ("fixed", "last_affected", "limit"):
+                current = _semver(value)
+                inclusive = key == "last_affected"
+                if start is None or current < start or (current == start and not inclusive):
                     raise SBOMError("Invalid OSV range span")
-            spans.append((start, end))
+                spans.append((start, current, inclusive))
+                start = None
+            else:
+                raise SBOMError("Unsupported OSV range event")
+            previous = current
+        if start is not None:
+            spans.append((start, None, False))
     return spans
 
 
-def _version_in_spans(version: Version, spans: list) -> bool:
-    """True if the version falls into any (introduced, ended) span."""
-    for start, end in spans:
-        if version >= start and (end is None or version < end):
-            return True
-    return False
+def _version_in_spans(version: tuple, spans: list) -> bool:
+    return any(version >= start and (end is None or version < end or
+                                     (inclusive and version == end))
+               for start, end, inclusive in spans)
 
 
 def compare_local_osv_snapshot(
@@ -103,16 +117,11 @@ def compare_local_osv_snapshot(
         (item["ecosystem"], item["name"], item["version"])
         for item in sbom["identities"]
     }
-    installed_versions: dict[tuple[str, str], list[tuple[str, Version]]] = {}
+    installed_versions: dict[tuple[str, str], list[tuple[str, tuple]]] = {}
     if evaluate_ranges:
-        # Fail-closed: every installed version must be PEP 440 parseable
-        # before any range comparison is made.
+        # Fail closed on versions that cannot be compared as SEMVER.
         for ecosystem, name, version in installed:
-            try:
-                parsed = Version(version)
-            except InvalidVersion:
-                raise SBOMError(
-                    "Invalid installed version for OSV range evaluation") from None
+            parsed = _semver(version)
             installed_versions.setdefault((ecosystem, name), []).append(
                 (version, parsed))
     snapshot = _load_file(osv_snapshot_file)
@@ -194,7 +203,7 @@ def compare_local_osv_snapshot(
         "local_advisory_records": len(vulns),
         "matched_advisory_package_pairs": len(ordered),
         "unsupported_or_unversioned_affected_entries": unsupported_affected,
-        "uninterpreted_range_entries": 0 if evaluate_ranges else ranged_affected,
+        "uninterpreted_range_entries": ranged_affected - evaluated_range_entries,
         "evaluated_range_entries": evaluated_range_entries,
         "advisory_records_without_affected": advisory_records_without_affected,
         "candidates_redacted": not include_candidates,
