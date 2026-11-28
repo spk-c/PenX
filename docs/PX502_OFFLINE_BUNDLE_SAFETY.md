@@ -2,10 +2,12 @@
 
 **Status:** Design note for the bounded offline assessment bundle. The first
 slice (versioned, integrity-protected, redactable, read-only bundle
-export/import) is implemented in `src/penx_app/reporting/assessment_bundle.py`
-(PR #233, in review); automatic import/merge of stored user records remains
-**deferred** (see `docs/ROADMAP.md`, PX-502, "Not accepted"). No uncontrolled
-import path is added and the import never writes to the store.
+export/import) and the second increment (standard machine report — JSON/SARIF —
+derived from a validated bundle) are implemented in
+`src/penx_app/reporting/assessment_bundle.py` (PR #233, in review); automatic
+import/merge of stored user records remains **deferred** (see
+`docs/ROADMAP.md`, PX-502, "Not accepted"). No uncontrolled import path is
+added and the import never writes to the store.
 
 ## Goal
 
@@ -47,6 +49,17 @@ files, oversized input, corrupt JSON, unknown/missing fields, schema-version
 mismatch, and integrity mismatch. The import never writes to the SQLite/MariaDB
 store, never overwrites stored records, and never merges findings automatically.
 
+A validated bundle can also be turned into the standard machine report
+(`report_from_bundle` + `write_bundle_report`, CLI `bundle --import-file FILE
+--report [--format json|sarif] [--output DIR]`). The bundle carries the projected
+findings and report metadata but not the raw scan output or raw evidence, so the
+report is reconstructed from the bundle's findings: the rule is derived from each
+finding name exactly as `report_payload` does, and `raw_evidence` is left empty.
+The bundle's `raw_evidence` is never re-embedded, and because the bundle does not
+carry raw evidence, the SARIF derived from a bundle is byte-identical to the
+session's SARIF. Report writing reuses `publish_unique` (never overwrites) and
+is read-only with respect to the bundle file and the store.
+
 ## Safety properties (locked in `tests/test_px502_bundle_safety.py`)
 
 | Property | Enforced by | Test |
@@ -72,6 +85,11 @@ store, never overwrites stored records, and never merges findings automatically.
 | Export never overwrites an existing bundle | `publish_unique` | `test_write_never_overwrites_existing_bundle` |
 | Redaction (no targets/IPs) | `report_payload(redact=True)` | `test_redaction_masks_target_and_ips` |
 | Round-trip compatibility (byte-identical) | `bundle_to_text` + `load_bundle` | `test_export_import_roundtrip_is_byte_identical`, `test_payload_has_expected_schema` |
+| Report generation is read-only (no store write, bundle unchanged) | `report_from_bundle` never writes; `raw_evidence` left empty, rule derived from finding name | `test_report_from_bundle_is_read_only`, `test_report_from_bundle_has_expected_schema`, `test_report_rule_derived_from_name` |
+| Bundle report parity with session report (all fields except `raw_evidence`) | `report_from_bundle` vs `report_payload` | `test_report_roundtrip_matches_session_report` |
+| SARIF from a bundle is byte-identical to the session SARIF (bundle carries no raw evidence) | `sarif_from_report(report_from_bundle(...))` vs `sarif_payload(...)` | `test_sarif_roundtrip_matches_session_sarif` |
+| Report export never overwrites an existing report | `publish_unique` | `test_write_bundle_report_never_overwrites` |
+| CLI `--report` writes the machine report to the chosen output dir | `main` `--report` / `--format` | `test_main_import_report_writes_report` |
 
 ## Deferred scope
 
@@ -86,10 +104,12 @@ store, never overwrites stored records, and never merges findings automatically.
 
 ## Rollback
 
-- First slice (PR #233): revert the commit(s) that add
-  `src/penx_app/reporting/assessment_bundle.py`, `tests/test_px502_bundle.py`,
-  the `bundle` dispatch in `src/penx_app/bootstrap.py` (and usage text), and the
-  docs changes (`docs/PX502_OFFLINE_BUNDLE_SAFETY.md`, `docs/ROADMAP.md`).
+- PR #233 (first + second slices): revert the commit(s) that add
+  `src/penx_app/reporting/assessment_bundle.py` (export/import plus
+  `report_from_bundle` / `write_bundle_report`), `tests/test_px502_bundle.py`,
+  the `bundle` dispatch in `src/penx_app/bootstrap.py` (including the
+  `--report` / `--format` options and usage text), and the docs changes
+  (`docs/PX502_OFFLINE_BUNDLE_SAFETY.md`, `docs/ROADMAP.md`).
 - Profile-safety slice (PR #216, already merged): removing
   `tests/test_px502_bundle_safety.py` and the profile section of this design note
   reverts that task. No source code is modified by it.
