@@ -89,10 +89,11 @@ Unsupported, missing or range-only affected records remain **unresolved**
 and can never produce a negative security conclusion.
 
 `--evaluate-ranges` explicitly opts in to interpreting `affected[].ranges`.
-Only `SEMVER`-typed ranges are evaluated: an event's `introduced` bound is
-inclusive, an `ended` bound is exclusive, and a version is affected when it
-falls into any of the event spans. Every installed version and every range
-bound must parse as a PEP 440 version; anything else fails closed with
+Only `SEMVER`-typed ranges are evaluated: `introduced` is inclusive,
+`fixed` and `limit` are exclusive, and `last_affected` is inclusive. Events
+must be separate, ordered records; `introduced: "0"` means the beginning of
+version history. Versions must parse as strict SemVer (build metadata does
+not affect precedence); unsupported or malformed versions fail closed with
 `sbom-offline-check-failed`. Range-derived candidates are merged with the
 exact-version candidates and the output reports
 `affected_ranges_evaluated=true`, `uninterpreted_range_entries=0` and
