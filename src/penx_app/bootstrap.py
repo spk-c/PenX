@@ -13,6 +13,8 @@ USAGE = ('[--help | --version | --check | --setup-status | --setup | '
          '[--consent] | scan --target HOST --authorized [--profile ID] '
          '[--project NAME] [--output DIR] [--format json|sarif|both] | '
          'profiles --validate FILE | profiles --export ID | '
+         'bundle --export SESSION [--redact] [--output DIR] | '
+         'bundle --import-file FILE | '
          'guided [--target HOST] [--output DIR] | review-scan FILE --model ID | '
          'browser-preview --url http://127.0.0.1:PORT/ --authorized --consent | '
          'api-map --file LOCAL_OPENAPI.json [--output DIR] | '
@@ -81,6 +83,9 @@ def main() -> int:
         if command == '--export-session':
             from penx_app.reporting.machine_reports import export_cli
             return export_cli(args[1:])
+        if command == 'bundle':
+            from penx_app.reporting.assessment_bundle import main as bundle_main
+            return bundle_main(args[1:])
         if command == '--php2shell-audit':
             from penx_app.cli.php2shell_audit_cli import audit_cli
             return audit_cli(args[1:])
