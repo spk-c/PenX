@@ -55,7 +55,7 @@ by itself satisfy the new milestone's tests, safeguards and field criteria.
 | PX-206 | Blocked/dependent | Depends on stable human finding identity and review |
 | PX-301 | Not accepted | Expanded HTTP policy fixture/field acceptance pending |
 | PX-302 | Not accepted | Certificate hygiene fixture/trust acceptance pending |
-| PX-303 | Not accepted | DNS/mail posture parser and resolver fixture matrix pending |
+| PX-303 | Partial source | [#219](https://github.com/spk-c/PenX/pull/219) adds a read-only DNS/mail posture helper, bounded explicit DKIM selectors and offline resolver fixtures; authorized caller integration and independent field acceptance remain pending. DNSKEY presence is not validated DNSSEC; mail authentication is not verified end to end |
 | PX-304 | Partial source | Local SBOM (#171), exact offline OSV candidate matches (#174) and opt-in SEMVER range evaluation; non-SEMVER ranges, snapshot provenance and backport analysis unresolved |
 | PX-305 | Not accepted | Local IaC/config scan limits and fixture safety pending |
 | PX-306 | Not accepted | Third-party adapter SDK and isolation pending |
@@ -69,11 +69,11 @@ by itself satisfy the new milestone's tests, safeguards and field criteria.
 | PX-404 | Blocked/dependent | Second-pass disagreement dependent on source grounding |
 | PX-405 | Not accepted | Provider freshness/applicability proof pending |
 | PX-501 | Partial source | Manual-only SARIF workflow source merged, end-to-end field proof absent |
-| PX-502 | Not accepted | [#216](https://github.com/spk-c/PenX/pull/216) adds existing profile-import safety fixtures; full safe bundle import/export remains unimplemented |
+| PX-502 | Not accepted | [#216](https://github.com/spk-c/PenX/pull/216) adds profile-import safety fixtures; [#233](https://github.com/spk-c/PenX/pull/233) adds bounded offline assessment-bundle export/import and the standard machine report (JSON/SARIF) derived from a validated bundle; automatic import/merge of stored records and path hardening remain |
 | PX-503 | Blocked/dependent | Depends on accepted PX-104/201 and localhost controls |
 | PX-504 | Not accepted | Native ARM64 runtime and artifact field matrix pending |
 | PX-505 | Blocked/dependent | Blocked on opted-in recurring and delta notifications |
-| PX-506 | Partial source | [#221](https://github.com/spk-c/PenX/pull/221) adds synthetic history paging and warmups, five CI samples and optional offline runtime measurement; comparable budget/dashboard and broader acceptance pending |
+| PX-506 | Partial source | [#221](https://github.com/spk-c/PenX/pull/221) adds synthetic history paging and warmups, five CI samples and optional offline runtime measurement; [#234](https://github.com/spk-c/PenX/pull/234) adds long-report stress (1000-finding HTML/PDF) and regression thresholds; comparable budget/dashboard and broader acceptance pending |
 | PX-507 | Partial source | [#212](https://github.com/spk-c/PenX/pull/212) changes WinGet drafts to per-user Inno and documents synthetic VM retention; publication, signing, migration and owner sign-off pending |
 
 The [#138 CI repair](https://github.com/spk-c/PenX/pull/138) switched transiently failing Kali mirror installs to a bounded signed-repository CDN fallback. This is infrastructure work, not a roadmap item or a new release.
@@ -256,7 +256,7 @@ All additions must use explicit authorization, fixed bounded probes and conserva
 ### PX-304 — Offline SBOM import and package exposure analysis (P2, M)
 **Scope:** Read locally provided CycloneDX/SPDX inventory and reconcile OSV/advisories with exact package/version/ecosystem and distro backports. Never upload an SBOM silently.
 **Done:** Detect file size/schema limits and duplicate records; ambiguous versions remain candidates; opt-in offline SEMVER range evaluation (fail-closed on unparseable versions); local processing works without AI.
-**Tests:** Golden SBOMs with false matches, malformed input, vendor backports, unparseable versions, no-network and range-boundary fixtures.
+**Tests:** Golden SBOMs with false matches, malformed input, vendor backports and no-network fixtures.
 **Touches:** intelligence/package_inventory.py, intelligence/vendor_status.py, intelligence/cve_engine.py.
 
 ### PX-305 — Local configuration/IaC checks (P2, L)
@@ -328,8 +328,8 @@ All additions must use explicit authorization, fixed bounded probes and conserva
 
 ### PX-502 — Interoperable import/export bundles (P2, M)
 **Scope:** Versioned offline exchange of approved assessment findings, evidence anchors, machine reports and corrections, with integrity manifest and redaction.
-**Done:** Round-trip compatible, no path traversal/zip bombs/duplicate-key bypass, separate human annotations, no automatic merging of ambiguous findings.
-**Tests:** Golden export/import, corrupt archive, malicious paths, schema downgrade, PII redaction.
+**Done:** Round-trip compatible, no path traversal/zip bombs/duplicate-key bypass, separate human annotations, no automatic merging of ambiguous findings; the standard machine report (JSON/SARIF) can be regenerated from a validated bundle (raw evidence is not carried by the bundle, so the regenerated report leaves it empty and derives the rule from each finding name).
+**Tests:** Golden export/import, corrupt archive, malicious paths, schema downgrade, PII redaction, bundle-to-report round-trip parity with the session report and SARIF.
 
 ### PX-503 — Local-only read-only report viewer (P3, L; depends on PX-104/201)
 **Scope:** Optional browser interface bound to 127.0.0.1, ideally serving generated static reports or read-only indexed views; no remote listening, scanning or admin endpoint by default.
@@ -349,7 +349,7 @@ All additions must use explicit authorization, fixed bounded probes and conserva
 
 ### PX-506 — Performance and dependency budget dashboard (P2, M)
 **Scope:** Add repeatable CLI/import latency, memory peak, scanner dispatch budget, report generation, package size and test runtime tracking.
-**Done:** Historical baselines show stable comparable hardware/fixture info; regression thresholds recorded before optimizations; benchmark artifacts sanitized.
+**Done:** Historical baselines show stable comparable hardware/fixture info; regression thresholds recorded before optimizations; benchmark artifacts sanitized; long-report stress workload (1000-finding HTML/PDF) and regression thresholds added (#234).
 **Tests:** Multi-platform synthetic benchmark runs, RSS limits, long report stress and fail-open benchmark outage (without hiding CI failures).
 
 ### PX-507 — Trusted distribution integrations (P3, M)

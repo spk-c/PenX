@@ -4,8 +4,9 @@
 Never imports a user's database, starts a scanner, or calls an LLM. Reports
 measure process startup, authoritative scan metadata, JSON report assembly,
 bounded history paging over a synthetic history table, and representative
-HTML/PDF report rendering of the synthetic session through the same export
-path the application uses. They are diagnostic measurements, not release
+HTML/PDF report rendering of the synthetic session, including a long-report
+stress at scale, through the same export path the application uses. They are
+diagnostic measurements, not release
 performance promises. Threshold limits in ``scripts/benchmark_thresholds.json``
 are calibrated upper bounds that catch catastrophic regressions on comparable
 hardware; they are not performance promises.
@@ -36,6 +37,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
 HISTORY_ROWS = 10_000
 P95_MIN_SAMPLES = 5
+LONG_REPORT_FINDINGS = 1000
 
 
 def synthetic_session(count: int = 40) -> dict:
@@ -68,15 +70,21 @@ def median_range_p95(samples: list[float]) -> dict[str, float]:
     return result
 
 
-def render_report(output_dir: str, fmt: str) -> int:
-    """Render one synthetic session report ('html' or 'pdf') via the app path."""
+def render_report(output_dir: str, fmt: str, session: dict | None = None) -> int:
+    """Render one report ('html' or 'pdf') via the application export path.
+
+    Defaults to the standard synthetic session; pass a larger session (e.g.
+    the long-report stress fixture) to benchmark report rendering at scale.
+    """
     if fmt not in ("html", "pdf"):
         raise ValueError("Report format must be 'html' or 'pdf'")
     if str(SRC) not in sys.path:
         sys.path.insert(0, str(SRC))
     from penx_app.reporting.export import export_html, export_pdf
     render = export_html if fmt == "html" else export_pdf
-    path = Path(render(synthetic_session(), output_dir))
+    if session is None:
+        session = synthetic_session()
+    path = Path(render(session, output_dir))
     if not path.is_file() or path.stat().st_size <= 0:
         raise RuntimeError(f"Export produced no {fmt} artifact: {path}")
     return path.stat().st_size
@@ -236,6 +244,27 @@ def measure(runs: int = 5, warmups: int = 2) -> dict:
             pdf_export.append(time.perf_counter() - start)
             export_bytes = {"html_bytes": html_size, "pdf_bytes": pdf_size}
 
+    # Long-report stress: render the session with LONG_REPORT_FINDINGS findings
+    # to bound report generation at scale (roadmap PX-506 "long report stress").
+    long_session = synthetic_session(LONG_REPORT_FINDINGS)
+    long_html_export: list[float] = []
+    long_pdf_export: list[float] = []
+    long_export_bytes: dict[str, int] = {}
+    for _ in range(warmups):
+        with tempfile.TemporaryDirectory(prefix="penx-benchmark-") as tmp:
+            render_report(tmp, "html", long_session)
+            render_report(tmp, "pdf", long_session)
+    for _ in range(runs):
+        with tempfile.TemporaryDirectory(prefix="penx-benchmark-") as tmp:
+            start = time.perf_counter()
+            long_html_size = render_report(tmp, "html", long_session)
+            long_html_export.append(time.perf_counter() - start)
+            start = time.perf_counter()
+            long_pdf_size = render_report(tmp, "pdf", long_session)
+            long_pdf_export.append(time.perf_counter() - start)
+            long_export_bytes = {"html_bytes": long_html_size,
+                                 "pdf_bytes": long_pdf_size}
+
     history_paging: list[float] = history_paging_samples(runs, warmups)
 
     try:
@@ -262,12 +291,18 @@ def measure(runs: int = 5, warmups: int = 2) -> dict:
         "html_export": median_range_p95(html_export),
         "pdf_export": median_range_p95(pdf_export),
         "export_bytes": export_bytes,
-        "fixture": {"scanners": 12, "findings": 40, "history_rows": HISTORY_ROWS,
-                    "real_targets": False},
+        "long_report_html_export": median_range_p95(long_html_export),
+        "long_report_pdf_export": median_range_p95(long_pdf_export),
+        "long_report_export_bytes": long_export_bytes,
+        "fixture": {"scanners": 12, "findings": 40,
+                    "long_report_findings": LONG_REPORT_FINDINGS,
+                    "history_rows": HISTORY_ROWS, "real_targets": False},
         "limitations": (
             "Synthetic local measurements only; no scan/network/LLM workload. "
             "HTML/PDF export renders the synthetic session through the "
-            "application export path. History paging uses a temporary "
+            "application export path. The long-report stress renders the same "
+            f"session with {LONG_REPORT_FINDINGS} findings to bound report "
+            "generation at scale. History paging uses a temporary "
             f"{HISTORY_ROWS}-row SQLite history. Compare equal machines, Python "
             "versions and fixture sizes. Peak memory is the traced Python "
             "allocation peak (tracemalloc), not OS-level process RSS. Offline "

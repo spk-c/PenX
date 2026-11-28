@@ -52,6 +52,21 @@ class BenchmarksTests(unittest.TestCase):
         self.assertGreater(data["export_bytes"]["html_bytes"], 0)
         self.assertGreater(data["export_bytes"]["pdf_bytes"], 0)
 
+    def test_measure_includes_long_report_stress_workload(self):
+        data = measure(1)
+        for workload in ("long_report_html_export", "long_report_pdf_export"):
+            self.assertIn(workload, data)
+            self.assertGreaterEqual(data[workload]["median_ms"], 0)
+        self.assertGreater(data["long_report_export_bytes"]["html_bytes"], 0)
+        self.assertGreater(data["long_report_export_bytes"]["pdf_bytes"], 0)
+        # The long-report stress fixture must actually be larger than base.
+        self.assertEqual(data["fixture"]["long_report_findings"], 1000)
+
+    def test_render_report_accepts_custom_session(self):
+        session = synthetic_session(5)
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertGreater(render_report(tmp, "html", session), 0)
+
     def test_check_thresholds_flags_violations_and_missing_workloads(self):
         data = {"a": {"median_ms": 120.0}, "b": {"median_ms": 5.0}}
         self.assertEqual(
