@@ -106,41 +106,7 @@ def observations(adapter):
                          if name == 'cache-control'] for block in blocks]
         if not blocks:
             cache_groups = [[(match.group(0), match.group(1)) for match in
-                             re.finditer(r'(?im)^Cache-Control:[ \t]*(.*?)
-        # Redirects: only report a 3xx Location that stays within the authorized
-        # origin; the scanner never follows redirects outside the approved scope.
-        for block in _http_response_blocks(text):
-            if not (300 <= block['status'] < 400):
-                continue
-            for name, line, value in block['headers']:
-                if name != 'location':
-                    continue
-                if _same_origin(value, block['url']):
-                    found.append(('http-redirect-in-scope',
-                                  'Redirect target stays within the authorized origin',
-                                  'info', line, 'http'))
-                break
-        values = re.findall(r'(?im)^X-Powered-By:\s*(PHP/[^\r\n]+)$', text)
-        if values:
-            from penx_app.intelligence.php2shell_audit import classify_live_php2shell_headers
-            if classify_live_php2shell_headers(values)['status'] == 'POTENTIALLY_VULNERABLE':
-                quote = next(line for line in text.splitlines() if re.match(r'(?i)^X-Powered-By:\s*PHP/', line))
-                found.append(('php-version-review', 'Reported PHP release requires patch verification',
-                              'medium', quote, 'http'))
-    elif adapter.scanner_id == 'nmap':
-        # Open services are inventory only, never automatically vulnerabilities.
-        for match in re.finditer(r'(?m)^\d{1,5}/(?:tcp|udp)\s+open\s+[^\r\n]{1,200}$', text):
-            port, protocol = match.group(0).split()[0].split('/')
-            if 1 <= int(port) <= 65535:
-                found.append(('open-service', 'Observed open network service', 'info', match.group(0), str(int(port)) + '/' + protocol))
-    elif adapter.scanner_id == 'nikto':
-        for match in re.finditer(r'(?m)^\+ (?:OSVDB-\d+|/[^\s:]{0,100}): [^\r\n]{12,500}$', text):
-            found.append(('nikto-observation', 'Nikto observation requires applicability review',
-                          'info', match.group(0), match.group(0).split(': ', 1)[0]))
-    # The report builder applies its global finding cap and records truncation.
-    # A second silent cap here would make omitted observations invisible to it.
-    return found
-, text)]]
+                             re.finditer(r'(?im)^Cache-Control:[ \t]*(.*?)$', text)]]
         for group in cache_groups:
             public = [line for line, value in group if re.search(r'\bpublic\b', value, re.I)]
             if public and not any(re.search(r'\bno-store\b', value, re.I) for _, value in group):
