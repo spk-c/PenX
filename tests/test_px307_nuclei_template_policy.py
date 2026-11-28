@@ -117,6 +117,24 @@ class NucleiTemplateHashTests(unittest.TestCase):
                     native.compute_nuclei_template_hash(location)
 
 
+class NucleiBudgetRegressionTests(unittest.TestCase):
+    def test_hash_rejects_excessive_total_bytes(self):
+        with tempfile.TemporaryDirectory() as folder:
+            location = Path(folder) / "templates"
+            _make_set(location, [("a.yaml", "id: abc\n"), ("b.yaml", "id: def\n")])
+            with patch.object(native, "MAX_NUCLEI_TEMPLATE_BYTES", 10):
+                with self.assertRaises(ValueError):
+                    native.compute_nuclei_template_hash(location)
+
+    def test_manifest_rejects_oversized_file(self):
+        with tempfile.TemporaryDirectory() as folder:
+            location = Path(folder) / "templates"
+            _make_set(location, [("a.yaml", "id: abc\n")])
+            (location / native.NUCLEI_MANIFEST_NAME).write_text(
+                " " * (native.MAX_NUCLEI_MANIFEST_BYTES + 1), encoding="utf-8")
+            self.assertIsNone(native.read_nuclei_manifest(location))
+
+
 class NucleiManifestPinTests(unittest.TestCase):
     def test_pin_writes_manifest_and_returns_dict(self):
         with tempfile.TemporaryDirectory() as folder:
