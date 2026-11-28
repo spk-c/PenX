@@ -47,7 +47,7 @@ class OfflineOSVRangeEvaluationTests(unittest.TestCase):
                             {
                                 "type": "SEMVER",
                                 "events": [
-                                    {"introduced": "5.0.0", "ended": "5.2.0"}
+                                    {"introduced": "5.0.0"}, {"fixed": "5.2.0"}
                                 ],
                             }
                         ],
@@ -84,7 +84,7 @@ class OfflineOSVRangeEvaluationTests(unittest.TestCase):
         self.assertEqual(result["matched_advisory_package_pairs"], 1)
         self.assertIsNone(result["candidates"])
 
-    def test_optin_ended_version_is_exclusive(self):
+    def test_optin_fixed_version_is_exclusive(self):
         result = self.compare(evaluate_ranges=True, reveal=True)
         self.assertEqual(result["candidates"], [
             {"advisory_id": "CVE-2026-11111", "ecosystem": "PyPI",
@@ -127,7 +127,7 @@ class OfflineOSVRangeEvaluationTests(unittest.TestCase):
                             {
                                 "type": "SEMVER",
                                 "events": [
-                                    {"introduced": "5.0.0", "ended": "5.1.0"},
+                                    {"introduced": "5.0.0"}, {"fixed": "5.1.0"},
                                     {"introduced": "5.2.0"},
                                 ],
                             }
@@ -139,7 +139,7 @@ class OfflineOSVRangeEvaluationTests(unittest.TestCase):
         self.write()
         result = self.compare(evaluate_ranges=True, reveal=True)
         # The SBOM has 5.1.0/5.2.0/4.2.0: 5.1.0 is excluded by the first
-        # span's ended bound and only 5.2.0 falls into the second span.
+        # span's fixed bound and only 5.2.0 falls into the second span.
         self.assertEqual(result["candidates"], [
             {"advisory_id": "CVE-2026-11111", "ecosystem": "PyPI",
              "name": "django", "version": "5.2.0"},
@@ -151,7 +151,7 @@ class OfflineOSVRangeEvaluationTests(unittest.TestCase):
         self.assertEqual(result["matched_advisory_package_pairs"], 1)
 
     def test_optin_unparseable_installed_version_fails_closed(self):
-        # "a" passes the SBOM version regex but is not a PEP 440 version.
+        # "a" passes the SBOM version regex but is not a SEMVER version.
         self.sbom_data = {
             "bomFormat": "CycloneDX", "specVersion": "1.6",
             "components": [
@@ -194,10 +194,10 @@ class OfflineOSVRangeEvaluationTests(unittest.TestCase):
         for events in (
             [{}],
             [{"introduced": "not-a-version"}],
-            [{"introduced": "5.0.0", "ended": "also-bad"}],
-            [{"introduced": "5.0.0", "ended": "5.0.0"}],
-            [{"introduced": "5.1.0", "ended": "5.0.0"}],
-            [{"introduced": "5.0.0", "ended": 123}],
+            [{"introduced": "5.0.0"}, {"fixed": "also-bad"}],
+            [{"introduced": "5.0.0"}, {"fixed": "5.0.0"}],
+            [{"introduced": "5.1.0"}, {"fixed": "5.0.0"}],
+            [{"introduced": "5.0.0"}, {"fixed": 123}],
         ):
             self.osv_data = {"vulns": [
                 {
@@ -236,7 +236,7 @@ class OfflineOSVRangeEvaluationTests(unittest.TestCase):
                             {
                                 "type": "SEMVER",
                                 "events": [
-                                    {"introduced": "2.3.0", "ended": "2.3.5"}
+                                    {"introduced": "2.3.0"}, {"fixed": "2.3.5"}
                                 ],
                             }
                         ],
@@ -276,6 +276,27 @@ class OfflineOSVRangeEvaluationTests(unittest.TestCase):
                     side_effect=AssertionError("unexpected HTTP"))):
             self.compare(evaluate_ranges=True)
         self.assertEqual(before, (self.sbom.read_bytes(), self.osv.read_bytes()))
+
+
+class SemverRegressionTests(unittest.TestCase):
+    def test_precedence_and_build_metadata(self):
+        self.assertLess(om._semver("1.0.0-alpha.2"), om._semver("1.0.0-alpha.10"))
+        self.assertLess(om._semver("1.0.0-rc.1"), om._semver("1.0.0"))
+        self.assertEqual(om._semver("1.0.0+build.1"), om._semver("1.0.0+build.2"))
+        with self.assertRaises(SBOMError):
+            om._semver("1.0.0-01")
+
+    def test_last_affected_is_inclusive_and_zero_includes_prerelease(self):
+        spans = om._parse_range_spans([{"type": "SEMVER", "events": [
+            {"introduced": "0"}, {"last_affected": "1.0.0"}]}])
+        self.assertTrue(om._version_in_spans(om._semver("0.0.0-alpha"), spans))
+        self.assertTrue(om._version_in_spans(om._semver("1.0.0"), spans))
+        self.assertFalse(om._version_in_spans(om._semver("1.0.1"), spans))
+
+    def test_nonstandard_combined_event_rejected(self):
+        with self.assertRaises(SBOMError):
+            om._parse_range_spans([{"type": "SEMVER", "events": [
+                {"introduced": "0", "ended": "1.0.0"}]}])
 
 
 if __name__ == "__main__":
