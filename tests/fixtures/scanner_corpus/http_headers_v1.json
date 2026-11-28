@@ -1,0 +1,369 @@
+{
+  "schema": "penx-http-headers-corpus-v1",
+  "provenance": {
+    "kind": "hand-authored-synthetic",
+    "note": "Synthetic HTTP responses replayed through the native requests adapter; no live network I/O.",
+    "baseline": "PenX http_headers adapter, tools.run_curl_headers"
+  },
+  "cases": [
+    {
+      "id": "http_headers-complete-200-php",
+      "target": "https://example.test",
+      "head": {
+        "https://example.test": {
+          "status_code": 200,
+          "response_url": "https://example.test",
+          "headers": {
+            "Server": "fixture",
+            "X-Powered-By": "PHP/8.1.0",
+            "Set-Cookie": "session=secret-abc123; HttpOnly; Secure",
+            "Authorization": "Bearer token-xyz789",
+            "Location": "/next?id=42"
+          }
+        }
+      },
+      "get": {},
+      "expected": {
+        "status": "COMPLETE",
+        "evidence": true,
+        "reason": null,
+        "coverage": "COMPLETE",
+        "rules": [
+          "PENX-php-version-review"
+        ],
+        "must_not_publish": [
+          "secret-abc123",
+          "token-xyz789"
+        ],
+        "summary": "[https://example.test headers \u2014 Python requests]\nHTTP 200 -> https://example.test\nServer: fixture\nX-Powered-By: PHP/8.1.0\nSet-Cookie: [REDACTED]; observed flags: HttpOnly, Secure\nAuthorization: [REDACTED]\nLocation: [URL PARAMETERS REDACTED]\n\n[PENX PHP2SHELL LIVE] POTENTIALLY_VULNERABLE\nPHP2Shell: header-only advisory; no RCE or patch verification."
+      },
+      "sha256": "24b1d453abd3fa4abf15d5b4b13efa420f47dd287e32e9ea33704dcb348f2fd9"
+    },
+    {
+      "id": "http_headers-hsts-disabled",
+      "target": "https://example.test",
+      "head": {
+        "https://example.test": {
+          "status_code": 200,
+          "response_url": "https://example.test",
+          "headers": {
+            "Server": "fixture",
+            "Strict-Transport-Security": "max-age=0"
+          }
+        }
+      },
+      "get": {},
+      "expected": {
+        "status": "COMPLETE",
+        "evidence": true,
+        "reason": null,
+        "coverage": "COMPLETE",
+        "rules": [
+          "PENX-http-hsts-disabled"
+        ],
+        "must_not_publish": [],
+        "summary": "[https://example.test headers \u2014 Python requests]\nHTTP 200 -> https://example.test\nServer: fixture\nStrict-Transport-Security: max-age=0\n\n[PENX PHP2SHELL LIVE] UNVERIFIED\nPHP2Shell: header-only advisory; no RCE or patch verification."
+      },
+      "sha256": "ffd8209ca4e97255c2a4ca3c594c3d78681a5cad324866c34b177613976d7f6a"
+    },
+    {
+      "id": "http_headers-405-head-fallback",
+      "target": "https://example.test",
+      "head": {
+        "https://example.test": {
+          "status_code": 405,
+          "response_url": "https://example.test",
+          "headers": {
+            "Server": "fixture"
+          }
+        }
+      },
+      "get": {
+        "https://example.test": {
+          "status_code": 200,
+          "response_url": "https://example.test",
+          "headers": {
+            "Server": "fixture"
+          }
+        }
+      },
+      "expected": {
+        "status": "COMPLETE",
+        "evidence": true,
+        "reason": null,
+        "coverage": "COMPLETE",
+        "rules": [],
+        "must_not_publish": [],
+        "summary": "[https://example.test headers \u2014 Python requests]\nHTTP 200 -> https://example.test\nServer: fixture\n\n[PENX PHP2SHELL LIVE] UNVERIFIED\nPHP2Shell: header-only advisory; no RCE or patch verification."
+      },
+      "sha256": "7b20e8fae82e162f2940f1b88d7e55151b8eb49420146d25c4823c5d184bc748"
+    },
+    {
+      "id": "http_headers-501-head-fallback",
+      "target": "https://example.test",
+      "head": {
+        "https://example.test": {
+          "status_code": 501,
+          "response_url": "https://example.test",
+          "headers": {
+            "Server": "fixture"
+          }
+        }
+      },
+      "get": {
+        "https://example.test": {
+          "status_code": 403,
+          "response_url": "https://example.test",
+          "headers": {
+            "Server": "fixture"
+          }
+        }
+      },
+      "expected": {
+        "status": "COMPLETE",
+        "evidence": true,
+        "reason": null,
+        "coverage": "COMPLETE",
+        "rules": [],
+        "must_not_publish": [],
+        "summary": "[https://example.test headers \u2014 Python requests]\nHTTP 403 -> https://example.test\nServer: fixture\n\n[PENX PHP2SHELL LIVE] UNVERIFIED\nPHP2Shell: header-only advisory; no RCE or patch verification."
+      },
+      "sha256": "88d8f84843568f89d8572b5208404b7214a8d31856d910e68308af8920e03c4c"
+    },
+    {
+      "id": "http_headers-partial-mixed",
+      "target": "example.test",
+      "head": {
+        "https://example.test": {
+          "status_code": 200,
+          "response_url": "https://example.test",
+          "headers": {
+            "Server": "fixture"
+          }
+        },
+        "http://example.test": {
+          "error": {
+            "type": "connection",
+            "message": "offline"
+          }
+        }
+      },
+      "get": {},
+      "expected": {
+        "status": "PARTIAL",
+        "evidence": true,
+        "reason": "partial",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "must_not_publish": [],
+        "summary": "[https://example.test headers \u2014 Python requests]\nHTTP 200 -> https://example.test\nServer: fixture\n\n[http://example.test headers \u2014 Python requests]\n[!] Request failed: ConnectionError\n\n[PENX PHP2SHELL LIVE] UNVERIFIED\nPHP2Shell: header-only advisory; no RCE or patch verification."
+      },
+      "sha256": "c2fa1ddf4ec862c33967fc1ae866d0289e6c6bbb80c86ad0280152231d6b3750"
+    },
+    {
+      "id": "http_headers-all-failed",
+      "target": "example.test",
+      "head": {
+        "https://example.test": {
+          "error": {
+            "type": "connection",
+            "message": "offline"
+          }
+        },
+        "http://example.test": {
+          "error": {
+            "type": "connection",
+            "message": "offline"
+          }
+        }
+      },
+      "get": {},
+      "expected": {
+        "status": "FAILED",
+        "evidence": false,
+        "reason": "error",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "must_not_publish": [],
+        "summary": "[https://example.test headers \u2014 Python requests]\n[!] Request failed: ConnectionError\n\n[http://example.test headers \u2014 Python requests]\n[!] Request failed: ConnectionError\n\n[PENX PHP2SHELL LIVE] UNVERIFIED\nPHP2Shell: header-only advisory; no RCE or patch verification."
+      },
+      "sha256": "d9da602a44d58a98d33bb65d8da6a13fe46db862b39cae02ae012c7e96b18fdc"
+    },
+    {
+      "id": "http_headers-ssl-error",
+      "target": "example.test",
+      "head": {
+        "https://example.test": {
+          "error": {
+            "type": "ssl",
+            "message": "bad cert"
+          }
+        },
+        "http://example.test": {
+          "error": {
+            "type": "connection",
+            "message": "offline"
+          }
+        }
+      },
+      "get": {},
+      "expected": {
+        "status": "FAILED",
+        "evidence": false,
+        "reason": "error",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "must_not_publish": [],
+        "summary": "[https://example.test headers \u2014 Python requests]\n[!] TLS certificate validation failed: SSLError\n\n[http://example.test headers \u2014 Python requests]\n[!] Request failed: ConnectionError\n\n[PENX PHP2SHELL LIVE] UNVERIFIED\nPHP2Shell: header-only advisory; no RCE or patch verification."
+      },
+      "sha256": "07b7863cff16aebec70e9156271d9def7e8d2ac613db8cc4e2464a8442e1c8fb"
+    },
+    {
+      "id": "http_headers-request-error",
+      "target": "https://example.test",
+      "head": {
+        "https://example.test": {
+          "error": {
+            "type": "request",
+            "message": "boom"
+          }
+        }
+      },
+      "get": {},
+      "expected": {
+        "status": "FAILED",
+        "evidence": false,
+        "reason": "error",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "must_not_publish": [],
+        "summary": "[https://example.test headers \u2014 Python requests]\n[!] Request failed: RequestException\n\n[PENX PHP2SHELL LIVE] UNVERIFIED\nPHP2Shell: header-only advisory; no RCE or patch verification."
+      },
+      "sha256": "0b4b3ce32f12f1e566a6eb03eeeba9334b8586907b2af8c1c9de9fbe653d2f85"
+    },
+    {
+      "id": "http_headers-cookie-flags",
+      "target": "https://example.test",
+      "head": {
+        "https://example.test": {
+          "status_code": 200,
+          "response_url": "https://example.test",
+          "headers": {
+            "Set-Cookie": "session=cookie-secret-1; HttpOnly; Secure; SameSite=Strict",
+            "Cookie": "auth=auth-secret-2; SameSite=Lax",
+            "Proxy-Authorization": "Basic dXNlcjpwYXNz"
+          }
+        }
+      },
+      "get": {},
+      "expected": {
+        "status": "COMPLETE",
+        "evidence": true,
+        "reason": null,
+        "coverage": "COMPLETE",
+        "rules": [],
+        "must_not_publish": [
+          "cookie-secret-1",
+          "auth-secret-2",
+          "dXNlcjpwYXNz"
+        ],
+        "summary": "[https://example.test headers \u2014 Python requests]\nHTTP 200 -> https://example.test\nSet-Cookie: [REDACTED]; observed flags: HttpOnly, Secure, SameSite=Strict\nCookie: [REDACTED]; observed flags: SameSite=Lax\nProxy-Authorization: [REDACTED]\n\n[PENX PHP2SHELL LIVE] UNVERIFIED\nPHP2Shell: header-only advisory; no RCE or patch verification."
+      },
+      "sha256": "4004238b9a6511d183b8e576fd4be0e7ff17f3468a6207d553b7edd8a0879345"
+    },
+    {
+      "id": "http_headers-secret-headers-redacted",
+      "target": "https://example.test",
+      "head": {
+        "https://example.test": {
+          "status_code": 200,
+          "response_url": "https://example.test",
+          "headers": {
+            "X-Api-Key": "secret-123",
+            "X-Token": "tok-456",
+            "X-Secret": "sec-789",
+            "X-Session": "sess-012",
+            "X-Csrf": "csrf-345",
+            "X-Jwt": "jwt-678",
+            "X-Credential": "cred-901"
+          }
+        }
+      },
+      "get": {},
+      "expected": {
+        "status": "COMPLETE",
+        "evidence": true,
+        "reason": null,
+        "coverage": "COMPLETE",
+        "rules": [],
+        "must_not_publish": [
+          "secret-123",
+          "tok-456",
+          "sec-789",
+          "sess-012",
+          "csrf-345",
+          "jwt-678",
+          "cred-901"
+        ],
+        "summary": "[https://example.test headers \u2014 Python requests]\nHTTP 200 -> https://example.test\nX-Api-Key: [REDACTED]\nX-Token: [REDACTED]\nX-Secret: [REDACTED]\nX-Session: [REDACTED]\nX-Csrf: [REDACTED]\nX-Jwt: [REDACTED]\nX-Credential: [REDACTED]\n\n[PENX PHP2SHELL LIVE] UNVERIFIED\nPHP2Shell: header-only advisory; no RCE or patch verification."
+      },
+      "sha256": "02b2d4f4ee81b7f192a31366c07719282574d8a89037648248832bdf0a4a74e4"
+    },
+    {
+      "id": "http_headers-redirect-urls-redacted",
+      "target": "https://example.test",
+      "head": {
+        "https://example.test": {
+          "status_code": 200,
+          "response_url": "https://example.test",
+          "headers": {
+            "Location": "/next?token=redirect-secret-1",
+            "Content-Location": "/blob?token=content-secret-2",
+            "Refresh": "/r#frag",
+            "Link": "/l@host"
+          }
+        }
+      },
+      "get": {},
+      "expected": {
+        "status": "COMPLETE",
+        "evidence": true,
+        "reason": null,
+        "coverage": "COMPLETE",
+        "rules": [],
+        "must_not_publish": [
+          "redirect-secret-1",
+          "content-secret-2"
+        ],
+        "summary": "[https://example.test headers \u2014 Python requests]\nHTTP 200 -> https://example.test\nLocation: [URL PARAMETERS REDACTED]\nContent-Location: [URL PARAMETERS REDACTED]\nRefresh: [URL PARAMETERS REDACTED]\nLink: [URL PARAMETERS REDACTED]\n\n[PENX PHP2SHELL LIVE] UNVERIFIED\nPHP2Shell: header-only advisory; no RCE or patch verification."
+      },
+      "sha256": "975b795a345c89fec5cd1f1f65e400c92497b7bed5290ede1dfbc5a8eb7deeb9"
+    },
+    {
+      "id": "http_headers-control-chars-and-truncation",
+      "target": "https://example.test",
+      "head": {
+        "https://example.test": {
+          "status_code": 200,
+          "response_url": "https://example.test",
+          "headers": {
+            "X-Control": "a\u0001b\u001f c",
+            "X-Long": "LLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLL",
+            "X-Plain": "ok"
+          }
+        }
+      },
+      "get": {},
+      "expected": {
+        "status": "COMPLETE",
+        "evidence": true,
+        "reason": null,
+        "coverage": "COMPLETE",
+        "rules": [],
+        "must_not_publish": [],
+        "summary": "[https://example.test headers \u2014 Python requests]\nHTTP 200 -> https://example.test\nX-Control: a b  c\nX-Long: LLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLL\nX-Plain: ok\n\n[PENX PHP2SHELL LIVE] UNVERIFIED\nPHP2Shell: header-only advisory; no RCE or patch verification."
+      },
+      "sha256": "fa76d87d9d1380dcc92d4a38b38fddfe18b28ba26159c1b3fa66cad60e9e3f21"
+    }
+  ]
+}
