@@ -15,6 +15,7 @@ from penx_app.application.scan_trends import compare_sessions
 from penx_app.domain.scan_models import ScannerOutput, ScanResult
 from penx_app.domain.scanner_configuration import ScannerConfiguration as Config
 from penx_app.scanners.configuration_runtime import configured_adapter, external_options
+from penx_app.scanners.registry import SCANNERS
 
 
 class ScannerConfigurationTests(unittest.TestCase):
@@ -25,6 +26,39 @@ class ScannerConfigurationTests(unittest.TestCase):
         for value in (True, 29, 901, '60'):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 Config('1', value)
+
+    def test_registry_declares_configuration_capabilities(self):
+        self.assertTrue(SCANNERS['1'].ports_allowed)
+        self.assertFalse(SCANNERS['2'].ports_allowed)
+        self.assertFalse(SCANNERS['4'].ports_allowed)
+        self.assertTrue(SCANNERS['7'].severities_allowed)
+        self.assertFalse(SCANNERS['1'].severities_allowed)
+        self.assertFalse(SCANNERS['8'].severities_allowed)
+        self.assertEqual(SCANNERS['7'].max_rate_limit, 2)
+        self.assertEqual(SCANNERS['8'].max_rate_limit, 3)
+        self.assertEqual(SCANNERS['9'].max_rate_limit, 2)
+        self.assertIsNone(SCANNERS['1'].max_rate_limit)
+        self.assertIsNone(SCANNERS['2'].max_rate_limit)
+
+    def test_configuration_constraints_follow_registry_declarations(self):
+        for key, spec in SCANNERS.items():
+            if spec.ports_allowed:
+                self.assertEqual(Config(key, 60, ports=(80, 443)).ports, (80, 443))
+            else:
+                with self.subTest(key=key), self.assertRaises(ValueError):
+                    Config(key, 60, ports=(80,))
+            if spec.severities_allowed:
+                self.assertEqual(Config(key, 60, severities=('high',)).severities, ('high',))
+            else:
+                with self.subTest(key=key), self.assertRaises(ValueError):
+                    Config(key, 60, severities=('high',))
+            if spec.max_rate_limit is not None:
+                self.assertEqual(Config(key, 60, rate_limit=spec.max_rate_limit).rate_limit, spec.max_rate_limit)
+                with self.subTest(key=key), self.assertRaises(ValueError):
+                    Config(key, 60, rate_limit=spec.max_rate_limit + 1)
+            else:
+                with self.subTest(key=key), self.assertRaises(ValueError):
+                    Config(key, 60, rate_limit=1)
 
     def test_allowlists_reject_flags_paths_secrets_and_expanded_rates(self):
         for field in ('args', 'shell', 'target', 'api_key', 'headers', 'template_path', 'env', 'consent'):

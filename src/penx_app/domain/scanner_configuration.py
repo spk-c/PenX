@@ -17,6 +17,7 @@ class ScannerConfiguration:
     def __post_init__(self):
         if not isinstance(self.scanner_key, str) or self.scanner_key not in SCANNERS:
             raise ValueError('Unknown configured scanner')
+        spec = SCANNERS[self.scanner_key]
         if self.timeout_seconds is not None and (
                 type(self.timeout_seconds) is not int or not 30 <= self.timeout_seconds <= 900):
             raise ValueError('Scanner timeout must be an integer in 30..900')
@@ -24,15 +25,15 @@ class ScannerConfiguration:
                 or any(type(port) is not int or not 1 <= port <= 65535 for port in self.ports)
                 or len(set(self.ports)) != len(self.ports)):
             raise ValueError('Ports must be unique integers in 1..65535, at most 100')
-        if self.ports and self.scanner_key != '1':
-            raise ValueError('Explicit ports are supported only by Nmap')
+        if self.ports and not spec.ports_allowed:
+            raise ValueError(f'Explicit ports are not supported by {spec.id}')
         if (not isinstance(self.severities, tuple)
                 or any(value not in ('low', 'medium', 'high', 'critical') for value in self.severities)
                 or len(set(self.severities)) != len(self.severities)):
             raise ValueError('Invalid Nuclei severity subset')
-        if self.severities and self.scanner_key != '7':
-            raise ValueError('Severity filters are supported only by Nuclei')
-        ceiling = {'7': 2, '8': 3, '9': 2}.get(self.scanner_key)
+        if self.severities and not spec.severities_allowed:
+            raise ValueError(f'Severity filters are not supported by {spec.id}')
+        ceiling = spec.max_rate_limit
         if self.rate_limit is not None and (ceiling is None or type(self.rate_limit) is not int
                                              or not 1 <= self.rate_limit <= ceiling):
             raise ValueError('Request rate must reduce or preserve the built-in scanner limit')
