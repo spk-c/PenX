@@ -114,7 +114,9 @@ def nuclei_templates() -> Path | None:
 # files so the manifest and the update-incomplete marker are excluded.
 NUCLEI_MANIFEST_NAME = ".penx-nuclei-manifest.json"
 NUCLEI_MANIFEST_SCHEMA = "penx-nuclei-templates-v1"
-MAX_NUCLEI_TEMPLATE_FILES = 2000
+MAX_NUCLEI_TEMPLATE_FILES = 50_000
+MAX_NUCLEI_TEMPLATE_BYTES = 512 * 1024 * 1024
+MAX_NUCLEI_MANIFEST_BYTES = 4096
 _NUCLEI_TEMPLATE_CHUNK = 65536
 _MAX_NUCLEI_TEMPLATE_VERSION = 128
 
@@ -134,6 +136,8 @@ def _iter_template_files(directory: Path) -> list[Path]:
         if any(part.startswith(".") for part in relative.parts):
             continue
         files.append((relative.as_posix(), path))
+        if len(files) > MAX_NUCLEI_TEMPLATE_FILES:
+            raise ValueError("Nuclei template set exceeds the bounded file limit")
     files.sort(key=lambda item: item[0])
     return [path for _, path in files]
 
@@ -151,6 +155,7 @@ def compute_nuclei_template_hash(directory: Path) -> str:
             "Nuclei template set exceeds the bounded file limit of "
             f"{MAX_NUCLEI_TEMPLATE_FILES} files")
     digest = hashlib.sha256()
+    total_bytes = 0
     for path in files:
         relative = path.relative_to(directory).as_posix()
         digest.update(relative.encode("utf-8"))
@@ -158,6 +163,9 @@ def compute_nuclei_template_hash(directory: Path) -> str:
         try:
             with open(path, "rb") as handle:
                 while chunk := handle.read(_NUCLEI_TEMPLATE_CHUNK):
+                    total_bytes += len(chunk)
+                    if total_bytes > MAX_NUCLEI_TEMPLATE_BYTES:
+                        raise ValueError("Nuclei template set exceeds the bounded byte limit")
                     digest.update(chunk)
         except OSError as exc:
             raise ValueError(f"Cannot read Nuclei template file: {exc}") from exc
@@ -187,12 +195,18 @@ def read_nuclei_manifest(directory: Path) -> dict | None:
     """Parse and validate a pinned template manifest; None when absent/invalid."""
     path = nuclei_template_manifest_path(Path(directory))
     try:
-        text = path.read_text(encoding="utf-8")
-    except OSError:
+        if path.is_symlink() or not path.is_file():
+            return None
+        with path.open("rb") as handle:
+            raw = handle.read(MAX_NUCLEI_MANIFEST_BYTES + 1)
+        if len(raw) > MAX_NUCLEI_MANIFEST_BYTES:
+            return None
+        text = raw.decode("utf-8")
+    except (OSError, UnicodeError):
         return None
     try:
         value = strict_json(text)
-    except ValueError:
+    except (ValueError, RecursionError):
         return None
     if not isinstance(value, dict):
         return None
@@ -225,11 +239,12 @@ def verify_nuclei_template_manifest(directory: Path) -> tuple[bool, str]:
         return False, "Nuclei template manifest is missing or invalid"
     try:
         current = compute_nuclei_template_hash(directory)
-    except ValueError as exc:
+        count = len(_iter_template_files(directory))
+    except (ValueError, OSError) as exc:
         return False, str(exc)
     if current != manifest["sha256"]:
         return False, "Nuclei template set was modified after pinning"
-    if manifest["template_count"] != len(_iter_template_files(directory)):
+    if manifest["template_count"] != count:
         return False, "Nuclei template count does not match the manifest"
     return True, "Nuclei template set is pinned and verified"
 
