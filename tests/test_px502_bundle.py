@@ -94,6 +94,23 @@ class AssessmentBundleTests(unittest.TestCase):
         self.assertIn("[TARGET REDACTED]", text)
         self.assertIn("[IPv4 REDACTED]", text)
 
+    def test_correction_text_is_redacted(self):
+        data = _session()
+        data["corrections"] = [(1, 32, 53, "hallucination", "example.test",
+                                "192.0.2.5", "example.test 192.0.2.6", "2026-10-15")]
+        text = json.dumps(bundle_payload(data, redact=True))
+        for value in ("example.test", "192.0.2.5", "192.0.2.6"):
+            self.assertNotIn(value, text)
+
+    def test_export_rejects_bundle_exceeding_import_limit(self):
+        data = _session()
+        data["corrections"] = [(1, 32, 53, "hallucination", "x" * MAX_BUNDLE_BYTES,
+                                "new", "reason", "2026-10-15")]
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(ValueError):
+                write_assessment_bundle(data, tmp)
+            self.assertEqual(list(Path(tmp).glob("*.bundle.json")), [])
+
     def test_write_never_overwrites_existing_bundle(self):
         with tempfile.TemporaryDirectory() as tmp:
             first = write_assessment_bundle(_session(), tmp)
