@@ -16,7 +16,7 @@ import json
 from pathlib import Path
 
 from penx_app.file_output import publish_unique
-from penx_app.reporting.machine_reports import report_payload
+from penx_app.reporting.machine_reports import report_payload, sarif_from_report
 
 BUNDLE_SCHEMA_VERSION = 1
 BUNDLE_SCHEMA = "penx-assessment-bundle-v1"
@@ -108,6 +108,81 @@ def write_assessment_bundle(data: dict, output_dir: str | Path, *, redact: bool 
     return publish_unique(root, basename, ".bundle.json", bundle_to_text(bundle))
 
 
+def _finding_from_bundle(finding: dict) -> dict:
+    """Reconstruct the standard report finding from the bundle projection.
+
+    The bundle carries the projected finding but not the raw evidence or the
+    rule, so the rule is derived from the finding name exactly as
+    report_payload does and raw evidence is left empty. Every other field is
+    passed through unchanged so the report reflects the bundle's content.
+    """
+    name = str(finding.get("name") or "")
+    return {
+        "evidence_quality": finding.get("evidence_quality"),
+        "fingerprint": finding.get("fingerprint"),
+        "raw_artifact": finding.get("raw_artifact"),
+        "artifact_status": finding.get("artifact_status", "not-retained"),
+        "raw_evidence": "",
+        "scanner": finding.get("scanner"),
+        "scanner_version": finding.get("scanner_version"),
+        "scanner_status": finding.get("scanner_status", "UNKNOWN"),
+        "evidence_recorded_at": finding.get("evidence_recorded_at"),
+        "id": finding["id"],
+        "rule": "PENX-" + hashlib.sha256(name.lower().encode("utf-8")).hexdigest()[:12],
+        "name": name,
+        "severity": finding.get("severity", "unknown"),
+        "confidence": finding.get("confidence", "possible"),
+        "status": finding.get("status"),
+        "port": finding.get("port"),
+        "service": finding.get("service"),
+        "description": finding.get("description", ""),
+        "evidence": finding.get("evidence", ""),
+        "evidence_ref": finding.get("evidence_ref"),
+    }
+
+
+def report_from_bundle(bundle: dict) -> dict:
+    """Build the standard machine report from a verified bundle.
+
+    The bundle carries the projected findings and report metadata but not the
+    raw scan output or raw evidence, so the report is reconstructed from the
+    bundle's findings rather than re-run through report_payload. The target
+    and findings are used exactly as carried by the bundle (no re-redaction);
+    the rule is derived from each finding name and raw evidence is left empty.
+    """
+    return {
+        "schema": "penx-assessment-v1",
+        "session": bundle["session"],
+        "target": bundle["target"],
+        "scan_date": bundle["scan_date"],
+        "risk": bundle["risk"],
+        "findings": [_finding_from_bundle(f) for f in bundle["findings"]],
+        "php2shell": bundle["php2shell"],
+        "limitations": bundle["limitations"],
+    }
+
+
+def write_bundle_report(bundle: dict, output_dir: str | Path, *, fmt: str = "json") -> Path:
+    """Write the standard machine report derived from a verified bundle.
+
+    Reuses the existing SARIF formatter and non-overwriting publisher; the
+    bundle session determines the filename, as for the session export.
+    """
+    if fmt not in ("json", "sarif"):
+        raise ValueError("Only JSON or SARIF exports are supported")
+    report = report_from_bundle(bundle)
+    if fmt == "sarif":
+        report = sarif_from_report(report)
+    root = Path(output_dir)
+    root.mkdir(parents=True, exist_ok=True)
+    session = int(bundle["session"])
+    if session < 1:
+        raise ValueError("Invalid bundle session")
+    basename = f"penx_SL{session}_assessment"
+    contents = json.dumps(report, ensure_ascii=False, indent=2) + "\n"
+    return publish_unique(root, basename, "." + fmt, contents)
+
+
 def _unique_object(pairs):
     result = {}
     for key, value in pairs:
@@ -190,6 +265,10 @@ def main(argv: list[str]) -> int:
     )
     parser.add_argument("--redact", action="store_true")
     parser.add_argument("--output", default=None)
+    parser.add_argument("--report", action="store_true",
+                        help="Write the standard machine report from a validated bundle")
+    parser.add_argument("--format", choices=("json", "sarif"), default="json",
+                        help="Machine report format for --report")
     try:
         args = parser.parse_args(argv)
     except SystemExit as exc:
@@ -213,6 +292,12 @@ def main(argv: list[str]) -> int:
             + "; " + str(len(bundle["findings"])) + " findings; "
             + str(len(bundle["corrections"])) + " corrections; integrity OK."
         )
+        if args.report:
+            from penx_app.app_paths import APP_ROOT
+            out = write_bundle_report(
+                bundle, args.output or APP_ROOT / "reports", fmt=args.format,
+            )
+            print(f"[OK] Saved {args.format.upper()} report: {out}")
         return 0
     except (OSError, ValueError, TypeError, KeyError) as exc:
         print(f"[ERROR] Bundle: {exc}")

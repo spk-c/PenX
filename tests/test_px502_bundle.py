@@ -12,7 +12,6 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
 
 from penx_app.reporting.assessment_bundle import (
     BUNDLE_SCHEMA,
@@ -21,8 +20,12 @@ from penx_app.reporting.assessment_bundle import (
     bundle_payload,
     bundle_to_text,
     load_bundle,
+    main,
+    report_from_bundle,
     write_assessment_bundle,
+    write_bundle_report,
 )
+from penx_app.reporting.machine_reports import report_payload, sarif_from_report, sarif_payload
 
 
 def _session() -> dict:
@@ -196,6 +199,100 @@ class AssessmentBundleTests(unittest.TestCase):
             before = path.read_bytes()
             load_bundle(path)
             self.assertEqual(path.read_bytes(), before)
+
+    def test_report_from_bundle_has_expected_schema(self):
+        bundle = bundle_payload(_session())
+        report = report_from_bundle(bundle)
+        self.assertEqual(report["schema"], "penx-assessment-v1")
+        self.assertEqual(report["session"], 32)
+        self.assertEqual(report["target"], "example.test")
+        self.assertEqual(report["scan_date"], "2026-10-15 12:00:00")
+        self.assertEqual(report["risk"], "MEDIUM")
+        self.assertEqual(report["php2shell"], bundle["php2shell"])
+        self.assertEqual(report["limitations"], bundle["limitations"])
+        self.assertEqual([f["id"] for f in report["findings"]], [51, 52, 54])
+        for finding in report["findings"]:
+            self.assertTrue(finding["rule"].startswith("PENX-"))
+            self.assertEqual(finding["raw_evidence"], "")
+
+    def test_report_rule_derived_from_name(self):
+        bundle = bundle_payload(_session())
+        for finding in report_from_bundle(bundle)["findings"]:
+            expected = ("PENX-" + hashlib.sha256(
+                finding["name"].lower().encode("utf-8")).hexdigest()[:12])
+            self.assertEqual(finding["rule"], expected)
+
+    def test_report_roundtrip_matches_session_report(self):
+        data = _session()
+        report = report_payload(data, redact=False)
+        bundle = bundle_payload(data, redact=False)
+        bundle_report = report_from_bundle(bundle)
+        for field in ("session", "target", "scan_date", "risk", "php2shell", "limitations"):
+            self.assertEqual(bundle_report[field], report[field])
+        self.assertEqual(len(bundle_report["findings"]), len(report["findings"]))
+        for bundle_finding, session_finding in zip(
+            bundle_report["findings"], report["findings"], strict=True,
+        ):
+            self.assertEqual(bundle_finding["id"], session_finding["id"])
+            # Every field matches except raw evidence, which the bundle does not carry.
+            self.assertEqual(
+                {k: v for k, v in bundle_finding.items() if k != "raw_evidence"},
+                {k: v for k, v in session_finding.items() if k != "raw_evidence"},
+            )
+            self.assertEqual(bundle_finding["raw_evidence"], "")
+
+    def test_sarif_roundtrip_matches_session_sarif(self):
+        # The bundle drops raw evidence, which SARIF does not use, so the SARIF
+        # produced from the bundle is identical to the session's SARIF.
+        data = _session()
+        bundle = bundle_payload(data, redact=False)
+        self.assertEqual(
+            sarif_from_report(report_from_bundle(bundle)),
+            sarif_payload(data, redact=False),
+        )
+
+    def test_write_bundle_report_json_and_sarif(self):
+        bundle = bundle_payload(_session())
+        with tempfile.TemporaryDirectory() as tmp:
+            json_path = write_bundle_report(bundle, tmp, fmt="json")
+            self.assertTrue(json_path.exists())
+            data = json.loads(json_path.read_text(encoding="utf-8"))
+            self.assertEqual(data["session"], 32)
+            self.assertEqual(len(data["findings"]), 3)
+            sarif_path = write_bundle_report(bundle, tmp, fmt="sarif")
+            self.assertTrue(sarif_path.exists())
+            sarif = json.loads(sarif_path.read_text(encoding="utf-8"))
+            self.assertEqual(sarif["version"], "2.1.0")
+            # The "recommendation" finding is not reported in SARIF.
+            self.assertEqual(len(sarif["runs"][0]["results"]), 2)
+
+    def test_write_bundle_report_never_overwrites(self):
+        bundle = bundle_payload(_session())
+        with tempfile.TemporaryDirectory() as tmp:
+            first = write_bundle_report(bundle, tmp, fmt="json")
+            first.write_text("existing file cannot be overwritten", encoding="utf-8")
+            second = write_bundle_report(bundle, tmp, fmt="json")
+            self.assertNotEqual(first, second)
+            self.assertEqual(first.read_text(encoding="utf-8"),
+                             "existing file cannot be overwritten")
+            self.assertEqual(json.loads(second.read_text(encoding="utf-8"))["session"], 32)
+
+    def test_report_from_bundle_is_read_only(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = write_assessment_bundle(_session(), tmp)
+            before = path.read_bytes()
+            report = report_from_bundle(load_bundle(path))
+            self.assertEqual(path.read_bytes(), before)
+            self.assertEqual(len(report["findings"]), 3)
+
+    def test_main_import_report_writes_report(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = write_assessment_bundle(_session(), tmp)
+            out_dir = Path(tmp) / "out"
+            code = main(["--import-file", str(path), "--report", "--format", "json",
+                         "--output", str(out_dir)])
+            self.assertEqual(code, 0)
+            self.assertEqual(len(list(out_dir.glob("penx_SL32_assessment.json"))), 1)
 
 
 if __name__ == "__main__":
