@@ -6,6 +6,8 @@ synthetic template files, no network, no scanner binaries executed.
 """
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import shutil
 import tempfile
@@ -13,6 +15,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from penx_app.application.nuclei_template_policy import main as nuclei_cli_main
 from penx_app.scanners import native_web_scanners as native
 from penx_app.scanners.tools import ScannerOutput, run_nuclei
 
@@ -369,6 +372,61 @@ class NucleiPreflightTests(unittest.TestCase):
                 item = self._available(location)
             self.assertTrue(item.available)
             self.assertEqual(item.scanner_id, "nuclei")
+
+
+class NucleiTemplatePolicyCliTests(unittest.TestCase):
+    def _run_cli(self, argv):
+        buffer = io.StringIO()
+        with contextlib.redirect_stdout(buffer):
+            code = nuclei_cli_main(argv)
+        return code, buffer.getvalue()
+
+    def test_cli_pin_writes_manifest(self):
+        with tempfile.TemporaryDirectory() as folder:
+            location = Path(folder) / "templates"
+            _make_set(location, [("a.yaml", "id: a\n")])
+            code, out = self._run_cli(["pin", str(location)])
+            self.assertEqual(code, 0)
+            self.assertTrue((location / native.NUCLEI_MANIFEST_NAME).is_file())
+            payload = json.loads(out)
+            self.assertEqual(payload["schema"], native.NUCLEI_MANIFEST_SCHEMA)
+            self.assertEqual(payload["template_count"], 1)
+
+    def test_cli_pin_with_version(self):
+        with tempfile.TemporaryDirectory() as folder:
+            location = Path(folder) / "templates"
+            _make_set(location, [("a.yaml", "id: a\n")])
+            code, out = self._run_cli(["pin", str(location), "--version", "1.2.3"])
+            self.assertEqual(code, 0)
+            self.assertEqual(json.loads(out)["version"], "1.2.3")
+
+    def test_cli_pin_rejects_missing_directory(self):
+        with tempfile.TemporaryDirectory() as folder:
+            location = Path(folder) / "nope"
+            code, _ = self._run_cli(["pin", str(location)])
+            self.assertEqual(code, 2)
+
+    def test_cli_verify_verified(self):
+        with tempfile.TemporaryDirectory() as folder:
+            location = Path(folder) / "templates"
+            _make_set(location, [("a.yaml", "id: a\n")])
+            native.pin_nuclei_templates(location)
+            code, out = self._run_cli(["verify", str(location)])
+            self.assertEqual(code, 0)
+            self.assertEqual(json.loads(out)["status"], "verified")
+
+    def test_cli_verify_unverified(self):
+        with tempfile.TemporaryDirectory() as folder:
+            location = Path(folder) / "templates"
+            _make_set(location, [("a.yaml", "id: a\n")])
+            code, out = self._run_cli(["verify", str(location)])
+            self.assertEqual(code, 2)
+            self.assertEqual(json.loads(out)["status"], "unverified")
+
+    def test_cli_rejects_unknown_subcommand(self):
+        with tempfile.TemporaryDirectory() as folder:
+            code, _ = self._run_cli(["bogus"])
+            self.assertEqual(code, 2)
 
 
 if __name__ == "__main__":
