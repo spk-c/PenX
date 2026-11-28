@@ -38,9 +38,12 @@ The first assessment-bundle slice (PR #233) adds
 carrying `schema_version`, `schema`, `session`, `target`, `scan_date`, `risk`,
 `findings`, `corrections`, `php2shell`, `limitations`, `integrity`. The findings
 projection reuses the reviewed machine-report payload
-(`machine_reports.report_payload`), so a bundle is always a strict superset of
-the JSON machine report. `integrity` is SHA-256 over the canonical JSON body
-(`sort_keys`, compact separators). Export is non-overwriting
+(`machine_reports.report_payload`), so a bundle carries the projected report without raw evidence, plus corrections.
+`integrity` is SHA-256 over the canonical JSON body (`sort_keys`, compact
+separators); this detects accidental corruption, not sender authenticity.
+Redacted exports also mask target and address literals in correction text
+and PHP metadata; review before sharing. Export enforces the import limits
+and is non-overwriting
 (`publish_unique`); import (`load_bundle`) is bounded, fail-closed and read-only.
 Bounds: `MAX_BUNDLE_BYTES = 1 MiB` (checked before parsing),
 `MAX_FINDINGS = 1000`, `MAX_CORRECTIONS = 1000`; closed field sets; duplicate JSON
@@ -53,8 +56,8 @@ A validated bundle can also be turned into the standard machine report
 (`report_from_bundle` + `write_bundle_report`, CLI `bundle --import-file FILE
 --report [--format json|sarif] [--output DIR]`). The bundle carries the projected
 findings and report metadata but not the raw scan output or raw evidence, so the
-report is reconstructed from the bundle's findings: the rule is derived from each
-finding name exactly as `report_payload` does, and `raw_evidence` is left empty.
+report is reconstructed from the bundle's findings: the original rule ID is
+preserved, and `raw_evidence` is left empty.
 The bundle's `raw_evidence` is never re-embedded, and because the bundle does not
 carry raw evidence, the SARIF derived from a bundle is byte-identical to the
 session's SARIF. Report writing reuses `publish_unique` (never overwrites) and
