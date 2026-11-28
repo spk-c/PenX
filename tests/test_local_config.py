@@ -74,7 +74,7 @@ class NginxRuleTests(unittest.TestCase):
         )
         report = lint_local_config(self.path)
         self.assertEqual(report.format, "nginx")
-        self.assertEqual(report.coverage, "COMPLETE")
+        self.assertEqual(report.coverage, "PARTIAL")
         self.assertEqual(rule_ids(report), [
             "NGINX_SSLV1", "NGINX_SSL_CIPHERS", "NGINX_ALLOW_ALL", "NGINX_SERVER_TOKENS_ON"])
         self.assertEqual(report.findings[0].line, 4)
@@ -151,7 +151,7 @@ class DockerComposeRuleTests(unittest.TestCase):
         )
         report = lint_local_config(self.path)
         self.assertEqual(report.format, "docker_compose")
-        self.assertEqual(report.coverage, "COMPLETE")
+        self.assertEqual(report.coverage, "PARTIAL")
         self.assertEqual(rule_ids(report), [
             "YAML_PRIVILEGED", "YAML_ROOT_USER", "YAML_HOST_MOUNT",
             "YAML_ALL_INTERFACE_PORT", "YAML_ENV_SECRET"])
@@ -357,6 +357,16 @@ class CliAndBootstrapTests(unittest.TestCase):
              redirect_stdout(StringIO()) as out:
             self.assertEqual(bootstrap_main(), 0)
         self.assertEqual(json.loads(out.getvalue())["format"], "nginx")
+
+
+class YamlEnvironmentRegressionTests(unittest.TestCase):
+    def test_multiple_environment_secrets_and_sibling_blocks(self):
+        from penx_app.scanners.local_config import _yaml_rules
+        text = ("services:\\n  app:\\n    environment:\\n"
+                "      API_KEY: secret-one\\n      PASSWORD: secret-two\\n"
+                "    labels:\\n      AUTH_TOKEN: not-an-env-var\\n")
+        findings = _yaml_rules(text.replace("\\n", "\n"))
+        self.assertEqual([f.evidence for f in findings], ["API_KEY=***", "PASSWORD=***"])
 
 
 if __name__ == "__main__":
