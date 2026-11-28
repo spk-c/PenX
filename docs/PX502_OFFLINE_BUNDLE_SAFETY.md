@@ -1,9 +1,11 @@
 # PX-502 — Offline bundle safety design
 
-**Status:** Design note + negative fixture coverage for the existing bounded
-import. The full interoperable bundle import/export is **deferred** (see
-`docs/ROADMAP.md`, PX-502, "Not accepted"). No new uncontrolled import path is
-added by this task.
+**Status:** Design note for the bounded offline assessment bundle. The first
+slice (versioned, integrity-protected, redactable, read-only bundle
+export/import) is implemented in `src/penx_app/reporting/assessment_bundle.py`
+(PR #233, in review); automatic import/merge of stored user records remains
+**deferred** (see `docs/ROADMAP.md`, PX-502, "Not accepted"). No uncontrolled
+import path is added and the import never writes to the store.
 
 ## Goal
 
@@ -29,7 +31,21 @@ The only existing bounded import path is
 - **not a user-record import** — it reads/writes a standalone profile file and
   never writes to the SQLite/MariaDB store or overwrites existing records.
 
-No assessment-bundle import path exists yet.
+The first assessment-bundle slice (PR #233) adds
+`src/penx_app/reporting/assessment_bundle.py`: a flat JSON bundle (no archive)
+carrying `schema_version`, `schema`, `session`, `target`, `scan_date`, `risk`,
+`findings`, `corrections`, `php2shell`, `limitations`, `integrity`. The findings
+projection reuses the reviewed machine-report payload
+(`machine_reports.report_payload`), so a bundle is always a strict superset of
+the JSON machine report. `integrity` is SHA-256 over the canonical JSON body
+(`sort_keys`, compact separators). Export is non-overwriting
+(`publish_unique`); import (`load_bundle`) is bounded, fail-closed and read-only.
+Bounds: `MAX_BUNDLE_BYTES = 1 MiB` (checked before parsing),
+`MAX_FINDINGS = 1000`, `MAX_CORRECTIONS = 1000`; closed field sets; duplicate JSON
+fields rejected. `load_bundle` rejects symlinks, missing files, non-regular
+files, oversized input, corrupt JSON, unknown/missing fields, schema-version
+mismatch, and integrity mismatch. The import never writes to the SQLite/MariaDB
+store, never overwrites stored records, and never merges findings automatically.
 
 ## Safety properties (locked in `tests/test_px502_bundle_safety.py`)
 
@@ -41,20 +57,39 @@ No assessment-bundle import path exists yet.
 | Privacy (no targets/credentials) | unknown-field rejection | `test_rejects_unknown_fields`, `test_loaded_profile_excludes_targets_and_credentials` |
 | Unsafe paths (fail closed) | `Path(...).open('rb')` rejects missing files and directories | `test_rejects_missing_and_directory_paths` |
 
+## Safety properties — assessment bundle (locked in `tests/test_px502_bundle.py`)
+
+| Property | Enforced by | Test |
+| --- | --- | --- |
+| Versioned, closed field set (top-level, per-finding, per-correction), numeric bounds, findings/corrections ≤ 1000 | `_validate_bundle` vs `_BUNDLE_FIELDS` / `_FINDING_FIELDS` / `_CORRECTION_FIELDS` | `test_import_rejects_unknown_field`, `test_import_rejects_missing_field` |
+| Schema-version pin (exact) | `_validate_bundle` requires `BUNDLE_SCHEMA_VERSION` + `BUNDLE_SCHEMA` | `test_import_rejects_schema_downgrade`, `test_import_rejects_schema_upgrade` |
+| Integrity manifest (SHA-256 over canonical body) | `_canonical_hash` + `_validate_bundle` | `test_integrity_hash_verifies`, `test_import_rejects_integrity_mismatch` |
+| Duplicate JSON fields | `_unique_object` (`object_pairs_hook`) | `test_import_rejects_duplicate_json_fields` |
+| Oversized inputs | `MAX_BUNDLE_BYTES` (1 MiB) read cap, checked before parsing | `test_import_rejects_oversized_bundle` |
+| Corrupt JSON | `json.loads` | `test_import_rejects_corrupt_json` |
+| Unsafe paths (fail closed) | rejects symlinks, missing files, non-regular files/directories | `test_import_rejects_symlink`, `test_import_rejects_missing_file`, `test_import_rejects_directory` |
+| Read-only (no store write, no source modification) | `load_bundle` never writes | `test_import_is_read_only` |
+| Export never overwrites an existing bundle | `publish_unique` | `test_write_never_overwrites_existing_bundle` |
+| Redaction (no targets/IPs) | `report_payload(redact=True)` | `test_redaction_masks_target_and_ips` |
+| Round-trip compatibility (byte-identical) | `bundle_to_text` + `load_bundle` | `test_export_import_roundtrip_is_byte_identical`, `test_payload_has_expected_schema` |
+
 ## Deferred scope
 
-- **Full assessment-bundle import/export** (findings, evidence anchors, machine
-  reports, corrections, integrity manifest, redaction) — not implemented;
-  remains "Not accepted" in `docs/ROADMAP.md`.
-- **Path hardening for import** (reject symlinks / path traversal / absolute
-  paths at the import layer). The current loader fails closed on missing files
-  and directories, but does not yet resolve/validate the requested path against
-  a safe base.
-- **Automatic import/overwrite of stored user records** — must remain opt-in and
-  would require maintainer review for any schema/migration change.
+- **Automatic import/merge of stored user records** — must remain opt-in and
+  would require maintainer review for any schema/migration change; the import
+  never merges ambiguous findings automatically.
+- **Path hardening for import** — beyond rejecting symlinks, missing files and
+  non-regular files, resolving/validating the requested path against a safe base
+  is deferred.
+- The roadmap row stays "Not accepted" until the maintainer records the merged
+  implementation (as with PX-303 / #224).
 
 ## Rollback
 
-Test-only change (plus this design note). Removing
-`tests/test_px502_bundle_safety.py` and `docs/PX502_OFFLINE_BUNDLE_SAFETY.md`
-fully reverts the task. No source code is modified.
+- First slice (PR #233): revert the commit(s) that add
+  `src/penx_app/reporting/assessment_bundle.py`, `tests/test_px502_bundle.py`,
+  the `bundle` dispatch in `src/penx_app/bootstrap.py` (and usage text), and the
+  docs changes (`docs/PX502_OFFLINE_BUNDLE_SAFETY.md`, `docs/ROADMAP.md`).
+- Profile-safety slice (PR #216, already merged): removing
+  `tests/test_px502_bundle_safety.py` and the profile section of this design note
+  reverts that task. No source code is modified by it.

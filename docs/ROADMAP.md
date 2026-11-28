@@ -69,7 +69,7 @@ by itself satisfy the new milestone's tests, safeguards and field criteria.
 | PX-404 | Blocked/dependent | Second-pass disagreement dependent on source grounding |
 | PX-405 | Not accepted | Provider freshness/applicability proof pending |
 | PX-501 | Partial source | Manual-only SARIF workflow source merged, end-to-end field proof absent |
-| PX-502 | Not accepted | [#216](https://github.com/spk-c/PenX/pull/216) adds existing profile-import safety fixtures; full safe bundle import/export remains unimplemented |
+| PX-502 | Not accepted | [#216](https://github.com/spk-c/PenX/pull/216) adds profile-import safety fixtures; [#233](https://github.com/spk-c/PenX/pull/233) adds bounded offline assessment-bundle export/import (first slice); automatic import/merge of stored records and path hardening remain |
 | PX-503 | Blocked/dependent | Depends on accepted PX-104/201 and localhost controls |
 | PX-504 | Not accepted | Native ARM64 runtime and artifact field matrix pending |
 | PX-505 | Blocked/dependent | Blocked on opted-in recurring and delta notifications |
