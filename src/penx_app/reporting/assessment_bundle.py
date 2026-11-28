@@ -13,10 +13,12 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
+import stat
 from pathlib import Path
 
 from penx_app.file_output import publish_unique
-from penx_app.reporting.machine_reports import report_payload, sarif_from_report
+from penx_app.reporting.machine_reports import _mask, report_payload, sarif_from_report
 
 BUNDLE_SCHEMA_VERSION = 1
 BUNDLE_SCHEMA = "penx-assessment-bundle-v1"
@@ -33,7 +35,7 @@ _BUNDLE_FIELDS = {
 # Closed set of per-finding fields. Mirrors the machine-report finding
 # projection so the bundle schema is owned by this module, not by the report.
 _FINDING_FIELDS = {
-    "id", "name", "severity", "confidence", "status",
+    "id", "rule", "name", "severity", "confidence", "status",
     "fingerprint", "evidence_ref", "raw_artifact", "artifact_status",
     "scanner", "scanner_version", "scanner_status", "evidence_recorded_at",
     "port", "service", "description", "evidence", "evidence_quality",
@@ -45,7 +47,7 @@ _CORRECTION_FIELDS = {"finding_id", "status", "original", "corrected", "reason"}
 
 def _canonical_hash(body: dict) -> str:
     raw = json.dumps(
-        body, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+        body, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False,
     ).encode("utf-8")
     return hashlib.sha256(raw).hexdigest()
 
@@ -63,6 +65,16 @@ def _project_correction(row) -> dict:
         "corrected": row[5],
         "reason": row[6],
     }
+
+
+def _redact_tree(value, target: str):
+    if isinstance(value, str):
+        return _mask(value, target, True)
+    if isinstance(value, list):
+        return [_redact_tree(item, target) for item in value]
+    if isinstance(value, dict):
+        return {key: _redact_tree(item, target) for key, item in value.items()}
+    return value
 
 
 def bundle_payload(data: dict, *, redact: bool = False) -> dict:
@@ -87,7 +99,12 @@ def bundle_payload(data: dict, *, redact: bool = False) -> dict:
         "php2shell": report["php2shell"],
         "limitations": report["limitations"],
     }
+    if redact:
+        target = str(data["history"][1] or "")
+        body["corrections"] = _redact_tree(body["corrections"], target)
+        body["php2shell"] = _redact_tree(body["php2shell"], target)
     body["integrity"] = {"sha256": _canonical_hash(body)}
+    _validate_bundle(body)
     return body
 
 
@@ -105,15 +122,17 @@ def write_assessment_bundle(data: dict, output_dir: str | Path, *, redact: bool 
     if session < 1:
         raise ValueError("Invalid saved session")
     basename = f"penx_SL{session}_{'redacted_' if redact else ''}bundle"
-    return publish_unique(root, basename, ".bundle.json", bundle_to_text(bundle))
+    contents = bundle_to_text(bundle)
+    if len(contents.encode("utf-8")) > MAX_BUNDLE_BYTES:
+        raise ValueError("Bundle exceeds 1 MiB")
+    return publish_unique(root, basename, ".bundle.json", contents)
 
 
 def _finding_from_bundle(finding: dict) -> dict:
     """Reconstruct the standard report finding from the bundle projection.
 
-    The bundle carries the projected finding but not the raw evidence or the
-    rule, so the rule is derived from the finding name exactly as
-    report_payload does and raw evidence is left empty. Every other field is
+    The bundle carries the original rule ID but not the raw evidence.
+    Raw evidence is left empty. Every other field is
     passed through unchanged so the report reflects the bundle's content.
     """
     name = str(finding.get("name") or "")
@@ -128,7 +147,7 @@ def _finding_from_bundle(finding: dict) -> dict:
         "scanner_status": finding.get("scanner_status", "UNKNOWN"),
         "evidence_recorded_at": finding.get("evidence_recorded_at"),
         "id": finding["id"],
-        "rule": "PENX-" + hashlib.sha256(name.lower().encode("utf-8")).hexdigest()[:12],
+        "rule": finding["rule"],
         "name": name,
         "severity": finding.get("severity", "unknown"),
         "confidence": finding.get("confidence", "possible"),
@@ -148,7 +167,7 @@ def report_from_bundle(bundle: dict) -> dict:
     raw scan output or raw evidence, so the report is reconstructed from the
     bundle's findings rather than re-run through report_payload. The target
     and findings are used exactly as carried by the bundle (no re-redaction);
-    the rule is derived from each finding name and raw evidence is left empty.
+    the original rule ID is preserved and raw evidence is left empty.
     """
     return {
         "schema": "penx-assessment-v1",
@@ -203,15 +222,26 @@ def _validate_bundle(value: dict) -> None:
         raise ValueError("Unsupported bundle schema")
     if type(value["session"]) is not int or value["session"] < 1:
         raise ValueError("Invalid bundle session")
+    for field in ("target", "scan_date", "risk"):
+        if not isinstance(value[field], str):
+            raise ValueError("Invalid bundle metadata")
+    if not isinstance(value["php2shell"], dict):
+        raise ValueError("Invalid php2shell metadata")
+    if not isinstance(value["limitations"], list) or not all(isinstance(item, str) for item in value["limitations"]):
+        raise ValueError("Invalid bundle limitations")
     findings = value["findings"]
     if not isinstance(findings, list) or len(findings) > MAX_FINDINGS:
         raise ValueError("Invalid findings list")
+    seen_ids = set()
     for finding in findings:
         if not isinstance(finding, dict) or set(finding) != _FINDING_FIELDS:
             raise ValueError("Invalid finding fields")
         if type(finding["id"]) is not int or finding["id"] < 1:
             raise ValueError("Invalid finding id")
-        for field in ("name", "severity", "confidence", "status"):
+        if finding["id"] in seen_ids:
+            raise ValueError("Duplicate finding id")
+        seen_ids.add(finding["id"])
+        for field in ("name", "rule", "severity", "confidence", "status", "description", "evidence", "port", "service"):
             if not isinstance(finding[field], str):
                 raise ValueError("Invalid finding field type")
     corrections = value["corrections"]
@@ -243,8 +273,21 @@ def load_bundle(path: str | Path) -> dict:
         raise FileNotFoundError(f"Bundle not found: {path}")
     if not path.is_file():
         raise OSError(f"Refusing to import non-regular file: {path}")
-    with path.open("rb") as handle:
-        content = handle.read(MAX_BUNDLE_BYTES + 1)
+    initial = path.lstat()
+    flags = (os.O_RDONLY | getattr(os, "O_BINARY", 0)
+             | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
+    fd = os.open(path, flags)
+    try:
+        opened, named = os.fstat(fd), path.lstat()
+        if (not stat.S_ISREG(opened.st_mode) or not stat.S_ISREG(named.st_mode)
+                or (opened.st_dev, opened.st_ino) != (initial.st_dev, initial.st_ino)
+                or (opened.st_dev, opened.st_ino) != (named.st_dev, named.st_ino)
+                or opened.st_size > MAX_BUNDLE_BYTES):
+            raise ValueError("Invalid bundle file")
+        with os.fdopen(fd, "rb", closefd=False) as handle:
+            content = handle.read(MAX_BUNDLE_BYTES + 1)
+    finally:
+        os.close(fd)
     if len(content) > MAX_BUNDLE_BYTES:
         raise ValueError("Bundle exceeds 1 MiB")
     value = json.loads(content.decode("utf-8"), object_pairs_hook=_unique_object)
@@ -299,6 +342,6 @@ def main(argv: list[str]) -> int:
             )
             print(f"[OK] Saved {args.format.upper()} report: {out}")
         return 0
-    except (OSError, ValueError, TypeError, KeyError) as exc:
+    except (OSError, ValueError, TypeError, KeyError, RecursionError) as exc:
         print(f"[ERROR] Bundle: {exc}")
         return 2
