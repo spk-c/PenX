@@ -268,6 +268,9 @@ def _yaml_rules(text: str) -> list[Finding]:
             continue
         indent = len(line) - len(line.lstrip())
         stripped = line.strip()
+        if block is not None and (indent < block_indent or (indent == block_indent and not stripped.startswith('-'))):
+            block = None
+            block_indent = -1
         if stripped.startswith('-'):
             item = stripped[1:].strip()
             if block == 'volumes':
@@ -291,8 +294,9 @@ def _yaml_rules(text: str) -> list[Finding]:
         if not m:
             continue
         key, value = m.group(1).lower(), m.group(2).strip()
-        if block == 'environment' and key not in ('volumes', 'ports', 'environment'):
-            _check_env_secret(f'{key}={value}', i, findings)
+        if block == 'environment' and indent > block_indent:
+            _check_env_secret(f'{m.group(1)}={value}', i, findings)
+            continue
         if key in ('volumes', 'ports', 'environment'):
             block, block_indent = key, indent
         else:
@@ -383,10 +387,8 @@ def lint_local_config(path: str | Path) -> LocalConfigReport:
         if key not in seen:
             seen.add(key)
             unique.append(finding)
-    if fmt == 'unknown':
-        coverage = 'PARTIAL'
-    else:
-        coverage = 'COMPLETE'
+    # These are deliberately heuristic rules, not a complete format parser.
+    coverage = 'PARTIAL'
     limitations = [
         'Rules are heuristic and source-based; findings are observations, not exploitability proofs.',
     ]
