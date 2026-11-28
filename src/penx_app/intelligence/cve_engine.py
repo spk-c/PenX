@@ -325,8 +325,19 @@ def _cached_nvd_with_source(cpe: str, api_key: str) -> tuple[tuple[dict, ...], s
     return result, "NVD live fetch (no fresh cached source)"
 
 
+class _NvdResult(tuple):
+    """Tuple-compatible catalogue result with retrieval provenance."""
+    source_freshness: str
+
+    def __new__(cls, records: tuple[dict, ...], source_freshness: str):
+        result = super().__new__(cls, records)
+        result.source_freshness = source_freshness
+        return result
+
+
 def _cached_nvd(cpe: str, api_key: str) -> tuple[dict, ...]:
-    return _cached_nvd_with_source(cpe, api_key)[0]
+    records, source = _cached_nvd_with_source(cpe, api_key)
+    return _NvdResult(records, source)
 
 
 # Keep existing test/caller cache reset API for the disabled-memory-cache path.
@@ -369,7 +380,8 @@ def nvd_candidates(product: Product, *, api_key: str = "",
     try:
         # Injected clients bypass production memory and disk caches.
         if http_get is None:
-            results, source_freshness = _cached_nvd_with_source(product.cpe, api_key)
+            results = _cached_nvd(product.cpe, api_key)
+            source_freshness = getattr(results, "source_freshness", "NVD retrieval source unknown")
         else:
             results = _fetch_nvd(product.cpe, api_key, http_get=http_get)
             source_freshness = "NVD live fetch (injected client)"
