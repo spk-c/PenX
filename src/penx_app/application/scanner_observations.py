@@ -1,6 +1,6 @@
 """Conservative deterministic observations from completed non-Nuclei adapters."""
 import re
-from urllib.parse import urlsplit
+from urllib.parse import urljoin, urlsplit
 
 
 def _http_response_blocks(text):
@@ -34,15 +34,18 @@ def _http_response_blocks(text):
 
 
 def _same_origin(first, second):
-    """Compare hostname only for untrusted URL strings; no DNS or network access."""
+    """Compare HTTP origins without resolving DNS or following redirects."""
     try:
-        parsed_first = urlsplit(first)
-        parsed_second = urlsplit(second)
+        def origin(url):
+            parsed = urlsplit(url)
+            if parsed.scheme not in ('http', 'https') or not parsed.hostname or parsed.username or parsed.password:
+                return None
+            port = parsed.port if parsed.port is not None else (443 if parsed.scheme == 'https' else 80)
+            return parsed.scheme, parsed.hostname.casefold(), port
+        base = origin(second)
+        return base is not None and origin(urljoin(second, first)) == base
     except (ValueError, UnicodeError):
         return False
-    if not parsed_first.hostname or not parsed_second.hostname:
-        return False
-    return parsed_first.hostname.casefold() == parsed_second.hostname.casefold()
 
 
 def observations(adapter):
@@ -98,15 +101,51 @@ def observations(adapter):
                 found.append(('http-cookie-samesite-none', 'Set-Cookie uses SameSite=None',
                               'low', match.group(0), 'http'))
         # Cache: report public caching only when no Cache-Control header says no-store.
-        cache_values = [match.group(1) for match in re.finditer(r'(?im)^Cache-Control:[ \t]*(.*?)$', text)]
-        if cache_values:
-            has_public = any(re.search(r'\bpublic\b', value, re.I) for value in cache_values)
-            has_no_store = any(re.search(r'\bno-store\b', value, re.I) for value in cache_values)
-            if has_public and not has_no_store:
-                quote = next(match.group(0) for match in re.finditer(r'(?im)^Cache-Control:[ \t]*(.*?)$', text)
-                             if re.search(r'\bpublic\b', match.group(1), re.I))
+        blocks = _http_response_blocks(text)
+        cache_groups = [[(line, value) for name, line, value in block['headers']
+                         if name == 'cache-control'] for block in blocks]
+        if not blocks:
+            cache_groups = [[(match.group(0), match.group(1)) for match in
+                             re.finditer(r'(?im)^Cache-Control:[ \t]*(.*?)
+        # Redirects: only report a 3xx Location that stays within the authorized
+        # origin; the scanner never follows redirects outside the approved scope.
+        for block in _http_response_blocks(text):
+            if not (300 <= block['status'] < 400):
+                continue
+            for name, line, value in block['headers']:
+                if name != 'location':
+                    continue
+                if _same_origin(value, block['url']):
+                    found.append(('http-redirect-in-scope',
+                                  'Redirect target stays within the authorized origin',
+                                  'info', line, 'http'))
+                break
+        values = re.findall(r'(?im)^X-Powered-By:\s*(PHP/[^\r\n]+)$', text)
+        if values:
+            from penx_app.intelligence.php2shell_audit import classify_live_php2shell_headers
+            if classify_live_php2shell_headers(values)['status'] == 'POTENTIALLY_VULNERABLE':
+                quote = next(line for line in text.splitlines() if re.match(r'(?i)^X-Powered-By:\s*PHP/', line))
+                found.append(('php-version-review', 'Reported PHP release requires patch verification',
+                              'medium', quote, 'http'))
+    elif adapter.scanner_id == 'nmap':
+        # Open services are inventory only, never automatically vulnerabilities.
+        for match in re.finditer(r'(?m)^\d{1,5}/(?:tcp|udp)\s+open\s+[^\r\n]{1,200}$', text):
+            port, protocol = match.group(0).split()[0].split('/')
+            if 1 <= int(port) <= 65535:
+                found.append(('open-service', 'Observed open network service', 'info', match.group(0), str(int(port)) + '/' + protocol))
+    elif adapter.scanner_id == 'nikto':
+        for match in re.finditer(r'(?m)^\+ (?:OSVDB-\d+|/[^\s:]{0,100}): [^\r\n]{12,500}$', text):
+            found.append(('nikto-observation', 'Nikto observation requires applicability review',
+                          'info', match.group(0), match.group(0).split(': ', 1)[0]))
+    # The report builder applies its global finding cap and records truncation.
+    # A second silent cap here would make omitted observations invisible to it.
+    return found
+, text)]]
+        for group in cache_groups:
+            public = [line for line, value in group if re.search(r'\bpublic\b', value, re.I)]
+            if public and not any(re.search(r'\bno-store\b', value, re.I) for _, value in group):
                 found.append(('http-cache-public', 'Response is cacheable (Cache-Control: public)',
-                              'info', quote, 'http'))
+                              'info', public[0], 'http'))
         # Redirects: only report a 3xx Location that stays within the authorized
         # origin; the scanner never follows redirects outside the approved scope.
         for block in _http_response_blocks(text):
