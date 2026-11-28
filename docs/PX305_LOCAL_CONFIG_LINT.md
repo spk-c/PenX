@@ -31,7 +31,8 @@ command is fully offline and non-interactive.
 | k8s / IaC | `apiVersion:` + `kind:` | same YAML rules as Docker Compose |
 | TLS policy | JSON with `protocols`/`ciphers`/`ssl_protocols`/`ssl_ciphers` | `TLS_PROTOCOL`, `TLS_CIPHER` |
 
-Unrecognized files are reported as `format: unknown`, `coverage: PARTIAL` with
+All files are reported with `coverage: PARTIAL`: the rules are heuristic,
+not a complete parser. Unrecognized files additionally report `format: unknown`,
 no findings and an explanatory limitation.
 
 ## Report schema
@@ -47,7 +48,7 @@ number and the exact (truncated) source line as evidence:
   "source_sha256": "...",
   "line_count": 8,
   "byte_size": 134,
-  "coverage": "COMPLETE",
+  "coverage": "PARTIAL",
   "findings": [
     {
       "rule_id": "NGINX_SSLV1",
