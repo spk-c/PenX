@@ -120,6 +120,11 @@ MAX_NUCLEI_TEMPLATE_BYTES = 512 * 1024 * 1024
 MAX_NUCLEI_MANIFEST_BYTES = 4096
 _NUCLEI_TEMPLATE_CHUNK = 65536
 _MAX_NUCLEI_TEMPLATE_VERSION = 128
+# Intrusive HTTP methods (other than GET) in Nuclei templates require explicit
+# operator consent (PX-307). Templates are scanned with a bounded line scan,
+# not a YAML parser, so no third-party dependency is required.
+_INTRUSIVE_HTTP_METHODS = frozenset({"POST", "PUT", "DELETE", "PATCH"})
+_NUCLEI_METHOD_RE = re.compile(r"^method:\s+['\"]?([A-Za-z]+)['\"]?(?:\s+#.*)?$")
 
 
 def nuclei_template_manifest_path(directory: Path) -> Path:
@@ -235,18 +240,54 @@ def compute_nuclei_template_hash(directory: Path) -> str:
     return _compute_nuclei_template_digest(directory)[0]
 
 
-def pin_nuclei_templates(directory: Path, version: str | None = None) -> dict:
-    """Record a pinned template set (version label + SHA-256 + file count)."""
+def _count_intrusive_template_files(directory: Path) -> int:
+    """Count templates declaring an intrusive HTTP method (other than GET).
+
+    Bounded line scan over the same file set as the digest; no YAML parsing.
+    """
+    directory = Path(directory)
+    files = _iter_template_files(directory)
+    total_bytes = 0
+    intrusive = 0
+    for path in files:
+        with _open_template_file(path) as handle:
+            for raw in handle:
+                total_bytes += len(raw)
+                if total_bytes > MAX_NUCLEI_TEMPLATE_BYTES:
+                    raise ValueError("Nuclei template set exceeds the bounded byte limit")
+                match = _NUCLEI_METHOD_RE.match(raw.decode("utf-8", errors="replace").strip())
+                if match and match.group(1).upper() in _INTRUSIVE_HTTP_METHODS:
+                    intrusive += 1
+                    break
+    return intrusive
+
+
+def pin_nuclei_templates(directory: Path, version: str | None = None,
+                         allow_intrusive_methods: bool = False) -> dict:
+    """Record a pinned template set (version label + SHA-256 + file count).
+
+    Templates declaring intrusive HTTP methods (other than GET) are rejected
+    unless allow_intrusive_methods is set; the count is then recorded in the
+    manifest as explicit operator consent (PX-307).
+    """
     if version is not None and (not isinstance(version, str) or not version.strip()
             or len(version) > _MAX_NUCLEI_TEMPLATE_VERSION):
         raise ValueError(
             "Nuclei template version must be a non-empty string of at most "
             f"{_MAX_NUCLEI_TEMPLATE_VERSION} characters")
     sha, count = _compute_nuclei_template_digest(directory)
+    intrusive = _count_intrusive_template_files(directory)
+    if intrusive > 0 and not allow_intrusive_methods:
+        raise ValueError(
+            f"Nuclei template set contains {intrusive} template(s) with intrusive "
+            "HTTP methods (POST/PUT/DELETE/PATCH); explicit consent required. "
+            "Re-pin with: penx nuclei pin <directory> --allow-intrusive-methods")
     manifest: dict = {"schema": NUCLEI_MANIFEST_SCHEMA, "sha256": sha,
                       "template_count": count}
     if version is not None:
         manifest["version"] = version
+    if intrusive > 0:
+        manifest["intrusive_count"] = intrusive
     path = nuclei_template_manifest_path(Path(directory))
     # Publish in the same directory; a failed write cannot truncate the old pin.
     try:
@@ -293,7 +334,10 @@ def read_nuclei_manifest(directory: Path) -> dict | None:
     if not isinstance(value, dict):
         return None
     if set(value) not in ({"schema", "sha256", "template_count"},
-                         {"schema", "sha256", "template_count", "version"}):
+                         {"schema", "sha256", "template_count", "version"},
+                         {"schema", "sha256", "template_count", "intrusive_count"},
+                         {"schema", "sha256", "template_count", "version",
+                          "intrusive_count"}):
         return None
     if value.get("schema") != NUCLEI_MANIFEST_SCHEMA:
         return None
@@ -307,6 +351,11 @@ def read_nuclei_manifest(directory: Path) -> dict | None:
         version = value["version"]
         if not isinstance(version, str) or not version.strip() \
                 or len(version) > _MAX_NUCLEI_TEMPLATE_VERSION:
+            return None
+    if "intrusive_count" in value:
+        intrusive = value["intrusive_count"]
+        if not isinstance(intrusive, int) or isinstance(intrusive, bool) \
+                or not 0 <= intrusive <= MAX_NUCLEI_TEMPLATE_FILES:
             return None
     return value
 
@@ -327,6 +376,15 @@ def verify_nuclei_template_manifest(directory: Path) -> tuple[bool, str]:
         return False, "Nuclei template set was modified after pinning"
     if manifest["template_count"] != count:
         return False, "Nuclei template count does not match the manifest"
+    try:
+        intrusive = _count_intrusive_template_files(directory)
+    except (ValueError, OSError) as exc:
+        return False, str(exc)
+    if intrusive > 0 and manifest.get("intrusive_count") != intrusive:
+        return False, (
+            f"Nuclei template set contains {intrusive} template(s) with intrusive "
+            "HTTP methods (POST/PUT/DELETE/PATCH); explicit consent required. "
+            "Re-pin with: penx nuclei pin <directory> --allow-intrusive-methods")
     return True, "Nuclei template set is pinned and verified"
 
 
