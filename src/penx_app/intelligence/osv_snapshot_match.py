@@ -2,9 +2,11 @@
 
 Only compares user-supplied SBOM purl identities against explicitly
 enumerated OSV affected[].versions in a user-supplied bounded local JSON
-snapshot. Does NOT evaluate version ranges, VEX, distro backports, source
-authenticity, advisory freshness or exploitability. Zero candidates is
-never proof that a package or host is safe.
+snapshot. With the opt-in evaluate_ranges flag, OSV SEMVER range entries
+are additionally evaluated against the installed versions; the default
+comparison still defers range semantics. Does NOT evaluate VEX, distro
+backports, source authenticity, advisory freshness or exploitability.
+Zero candidates is never proof that a package or host is safe.
 """
 from __future__ import annotations
 
@@ -21,6 +23,7 @@ MAX_AFFECTED_PER_ADVISORY = 50
 MAX_VERSIONS_PER_AFFECTED = 1000
 MAX_TOTAL_VERSION_VALUES = 20_000
 MAX_CANDIDATES = 2000
+MAX_RANGE_EVENTS_PER_ENTRY = 50
 _OSV_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{2,127}\Z")
 
 
@@ -40,9 +43,73 @@ def _osv_name(package: object) -> tuple[str, str] | None:
     return None
 
 
+_SEMVER = re.compile(
+    r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)"
+    r"(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?"
+    r"(?:\+([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?\Z"
+)
+
+
+def _semver(value: str) -> tuple:
+    match = _SEMVER.fullmatch(value) if isinstance(value, str) and len(value) <= 128 else None
+    if not match:
+        raise SBOMError("Invalid SEMVER version")
+    pre: list[tuple[int, int] | tuple[int, str]] = []
+    for part in (match.group(4) or "").split(".") if match.group(4) else ():
+        if part.isdigit():
+            if len(part) > 1 and part.startswith("0"):
+                raise SBOMError("Invalid SEMVER numeric prerelease")
+            pre.append((0, int(part)))
+        else:
+            pre.append((1, part))
+    return (int(match.group(1)), int(match.group(2)), int(match.group(3)),
+            not bool(match.group(4)), tuple(pre))
+
+
+def _parse_range_spans(ranges: list) -> list[tuple[tuple, tuple | None, bool]]:
+    """Parse ordered OSV introduced/fixed/last_affected/limit events."""
+    spans: list[tuple[tuple, tuple | None, bool]] = []
+    for range_entry in ranges:
+        if not isinstance(range_entry, dict) or range_entry.get("type") != "SEMVER":
+            raise SBOMError("Unsupported OSV range type")
+        events = range_entry.get("events")
+        if not isinstance(events, list) or not events or len(events) > MAX_RANGE_EVENTS_PER_ENTRY:
+            raise SBOMError("Invalid OSV range events")
+        start: tuple | None = None
+        previous: tuple | None = None
+        for event in events:
+            if not isinstance(event, dict) or len(event) != 1:
+                raise SBOMError("Invalid OSV range event")
+            key, value = next(iter(event.items()))
+            if key == "introduced":
+                current = (-1, 0, 0, False, ()) if value == "0" else _semver(value)
+                if start is not None or (previous is not None and current < previous):
+                    raise SBOMError("Invalid OSV range ordering")
+                start = current
+            elif key in ("fixed", "last_affected", "limit"):
+                current = _semver(value)
+                inclusive = key == "last_affected"
+                if start is None or current < start or (current == start and not inclusive):
+                    raise SBOMError("Invalid OSV range span")
+                spans.append((start, current, inclusive))
+                start = None
+            else:
+                raise SBOMError("Unsupported OSV range event")
+            previous = current
+        if start is not None:
+            spans.append((start, None, False))
+    return spans
+
+
+def _version_in_spans(version: tuple, spans: list) -> bool:
+    return any(version >= start and (end is None or version < end or
+                                     (inclusive and version == end))
+               for start, end, inclusive in spans)
+
+
 def compare_local_osv_snapshot(
     sbom_file: str | Path, osv_snapshot_file: str | Path,
-    *, include_candidates: bool = False,
+    *, include_candidates: bool = False, evaluate_ranges: bool = False,
 ) -> dict:
     """Read only two local files with strict bounded JSON and no HTTP calls."""
     sbom = inspect_sbom(sbom_file, include_identities=True)
@@ -50,6 +117,13 @@ def compare_local_osv_snapshot(
         (item["ecosystem"], item["name"], item["version"])
         for item in sbom["identities"]
     }
+    installed_versions: dict[tuple[str, str], list[tuple[str, tuple]]] = {}
+    if evaluate_ranges:
+        # Fail closed on versions that cannot be compared as SEMVER.
+        for ecosystem, name, version in installed:
+            parsed = _semver(version)
+            installed_versions.setdefault((ecosystem, name), []).append(
+                (version, parsed))
     snapshot = _load_file(osv_snapshot_file)
     # This is an explicitly prepared local collection of full OSV detail
     # objects. Query IDs alone or summary-only API responses are not enough.
@@ -62,6 +136,7 @@ def compare_local_osv_snapshot(
     candidates: set[tuple[str, str, str, str]] = set()
     unsupported_affected = 0
     ranged_affected = 0
+    evaluated_range_entries = 0
     version_checks = 0
     advisory_records_without_affected = 0
     for record in vulns:
@@ -95,7 +170,10 @@ def compare_local_osv_snapshot(
             version_checks += len(versions)
             if version_checks > MAX_TOTAL_VERSION_VALUES:
                 raise SBOMError("OSV exact version budget exceeded")
-            if package is None or not versions:
+            if package is None:
+                unsupported_affected += 1
+                continue
+            if not versions and not (evaluate_ranges and ranges):
                 unsupported_affected += 1
                 continue
             ecosystem, name = package
@@ -107,6 +185,14 @@ def compare_local_osv_snapshot(
                     candidates.add((identifier, ecosystem, name, version))
                     if len(candidates) > MAX_CANDIDATES:
                         raise SBOMError("Too many exact local OSV candidates")
+            if evaluate_ranges and ranges:
+                evaluated_range_entries += 1
+                spans = _parse_range_spans(ranges)
+                for version, parsed in installed_versions.get((ecosystem, name), ()):
+                    if _version_in_spans(parsed, spans):
+                        candidates.add((identifier, ecosystem, name, version))
+                        if len(candidates) > MAX_CANDIDATES:
+                            raise SBOMError("Too many exact local OSV candidates")
     ordered = sorted(candidates)
     return {
         "schema": SCHEMA,
@@ -117,7 +203,8 @@ def compare_local_osv_snapshot(
         "local_advisory_records": len(vulns),
         "matched_advisory_package_pairs": len(ordered),
         "unsupported_or_unversioned_affected_entries": unsupported_affected,
-        "uninterpreted_range_entries": ranged_affected,
+        "uninterpreted_range_entries": ranged_affected - evaluated_range_entries,
+        "evaluated_range_entries": evaluated_range_entries,
         "advisory_records_without_affected": advisory_records_without_affected,
         "candidates_redacted": not include_candidates,
         "candidates": [
@@ -127,12 +214,17 @@ def compare_local_osv_snapshot(
         ] if include_candidates else None,
         "snapshot_origin_authenticated": False,
         "advisory_freshness_verified": False,
-        "affected_ranges_evaluated": False,
+        "affected_ranges_evaluated": evaluate_ranges,
         "vendor_backports_evaluated": False,
         "vulnerability_verified": False,
         "no_match_implies_safe": False,
         "network_access": False,
         "note": (
+            "Exact locally enumerated versions plus evaluated OSV SEMVER "
+            "ranges. Missing IDs, unparseable versions, provider coverage "
+            "and distro backports are unresolved, never evidence of "
+            "security or exploitability."
+        ) if evaluate_ranges else (
             "Exact locally enumerated version candidates only. Missing IDs, "
             "versions, OSV ranges, provider coverage and distro backports "
             "are unresolved, never evidence of security or exploitability."
