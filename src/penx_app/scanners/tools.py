@@ -209,7 +209,7 @@ def run_nmap(target: str, *, cancel_event=None) -> str:
                     invalid_xml = True
                 elif raw_xml.strip():
                     try:
-                        xml = raw_xml.decode("utf-8")
+                        xml = raw_xml.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
                         # Nmap may emit an ordinary DOCTYPE; reject entity
                         # declarations before parsing, and never resolve DTDs.
                         if re.search(r"<!ENTITY\b", xml, re.IGNORECASE):
