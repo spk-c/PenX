@@ -1,0 +1,190 @@
+{
+  "schema": "penx-subfinder-corpus-v1",
+  "provenance": {
+    "kind": "hand-authored-synthetic",
+    "note": "Synthetic Subfinder raw outputs replayed through the native Subfinder adapter; no live network I/O or external binary execution.",
+    "baseline": "PenX subfinder adapter, tools.run_subfinder"
+  },
+  "cases": [
+    {
+      "id": "subfinder-ip-domain",
+      "target": "https://9.9.9.9",
+      "executable": null,
+      "raw": "",
+      "expected": {
+        "status": "FAILED",
+        "evidence": false,
+        "reason": "scope_denied",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[!] Subfinder requires a domain, not an IP address."
+      },
+      "sha256": "cad8b80db579e4d238e5cad010b6c9047973b7c03b3a4ca668bbd311ef97249a"
+    },
+    {
+      "id": "subfinder-invalid-url",
+      "target": "https://example.test/foo",
+      "executable": null,
+      "raw": "",
+      "expected": {
+        "status": "FAILED",
+        "evidence": false,
+        "reason": "error",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[!] subfinder: Use a web origin, without a custom path, for this scan"
+      },
+      "sha256": "10b8d58378c2858571d8abe88a54d29bbbb83fce1b1f64463bfd02cb22f18a21"
+    },
+    {
+      "id": "subfinder-not-installed",
+      "target": "https://example.test",
+      "executable": null,
+      "raw": "",
+      "expected": {
+        "status": "FAILED",
+        "evidence": false,
+        "reason": "missing_dependency",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[!] Subfinder is not installed; set PENX_SUBFINDER_PATH. No scan started."
+      },
+      "sha256": "c1346697a41eea3d98e5919528280f3246dc140b569902974f72616ca52e4239"
+    },
+    {
+      "id": "subfinder-no-output",
+      "target": "https://example.test",
+      "executable": "/usr/bin/subfinder",
+      "raw": "[!] Tool returned no output.\n",
+      "expected": {
+        "status": "COMPLETE",
+        "evidence": false,
+        "reason": null,
+        "coverage": "COMPLETE",
+        "rules": [],
+        "summary": "[*] Subfinder completed; no in-scope subdomains discovered."
+      },
+      "sha256": "faba087260412061818a0ea6f2795061f350ccd47d1350589b0cfc7f18ffce07"
+    },
+    {
+      "id": "subfinder-timeout",
+      "target": "https://example.test",
+      "executable": "/usr/bin/subfinder",
+      "raw": "[!] Timed out after 60 seconds\n",
+      "expected": {
+        "status": "PARTIAL",
+        "evidence": false,
+        "reason": "timeout",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[!] subfinder did not complete (PARTIAL); raw scanner diagnostics omitted because they may contain secrets."
+      },
+      "sha256": "d0be3b9ccad3e6b87f147abe33512d6981cd861508ce57f9f256c8bab3245c3d"
+    },
+    {
+      "id": "subfinder-error",
+      "target": "https://example.test",
+      "executable": "/usr/bin/subfinder",
+      "raw": "[!] Error: connection refused\n",
+      "expected": {
+        "status": "FAILED",
+        "evidence": false,
+        "reason": "error",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[!] subfinder did not complete (FAILED); raw scanner diagnostics omitted because they may contain secrets."
+      },
+      "sha256": "fd4157e374905e5c1fb31317a54210567574631f55a3c40c8124ff86542f7d1f"
+    },
+    {
+      "id": "subfinder-malformed-jsonl",
+      "target": "https://example.test",
+      "executable": "/usr/bin/subfinder",
+      "raw": "not a json line\n",
+      "expected": {
+        "status": "FAILED",
+        "evidence": false,
+        "reason": "parse_invalid",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[!] Subfinder emitted 1 malformed JSONL record(s); discovery incomplete."
+      },
+      "sha256": "2518f88a7de42622ff26efe649264988d633e7dd96c3f2b063547257a3e00867"
+    },
+    {
+      "id": "subfinder-invalid-host-jsonl",
+      "target": "https://example.test",
+      "executable": "/usr/bin/subfinder",
+      "raw": "{\"host\": \"exa mple.test\"}\n",
+      "expected": {
+        "status": "FAILED",
+        "evidence": false,
+        "reason": "parse_invalid",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[!] Subfinder emitted 1 malformed JSONL record(s); discovery incomplete."
+      },
+      "sha256": "b6cadd62114c5e99ad854bc410ab1c5a1e2c1e4549ad191009453f81aeaac9a5"
+    },
+    {
+      "id": "subfinder-mixed-malformed-found",
+      "target": "https://example.test",
+      "executable": "/usr/bin/subfinder",
+      "raw": "{\"host\": \"www.example.test\"}\nnot a json line\n",
+      "expected": {
+        "status": "PARTIAL",
+        "evidence": true,
+        "reason": "parse_invalid",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[!] Subfinder emitted 1 malformed JSONL record(s); discovery incomplete.\n[PASSIVE SUBDOMAIN INVENTORY \u2014 NOT ACTIVELY VERIFIED]\nwww.example.test"
+      },
+      "sha256": "0e732f983245fdb3ba88d6dd5328099c9df3bf9c28809a519a87288ac0a9a95a"
+    },
+    {
+      "id": "subfinder-no-in-scope",
+      "target": "https://example.test",
+      "executable": "/usr/bin/subfinder",
+      "raw": "{\"host\": \"other.com\"}\n",
+      "expected": {
+        "status": "COMPLETE",
+        "evidence": false,
+        "reason": null,
+        "coverage": "COMPLETE",
+        "rules": [],
+        "summary": "[*] No in-scope subdomains discovered."
+      },
+      "sha256": "acffecfef950e4c749f60cf49b1871a28ec45c53361731df7fa0fb823d9154c5"
+    },
+    {
+      "id": "subfinder-found-clean",
+      "target": "https://example.test",
+      "executable": "/usr/bin/subfinder",
+      "raw": "{\"host\": \"www.example.test\"}\n",
+      "expected": {
+        "status": "COMPLETE",
+        "evidence": true,
+        "reason": null,
+        "coverage": "COMPLETE",
+        "rules": [],
+        "summary": "[PASSIVE SUBDOMAIN INVENTORY \u2014 NOT ACTIVELY VERIFIED]\nwww.example.test"
+      },
+      "sha256": "febcab19d103ce575990f33fe64e918aaab8ba148b6fe2c48daf4ff5e3fd7914"
+    },
+    {
+      "id": "subfinder-truncated",
+      "target": "https://example.test",
+      "executable": "/usr/bin/subfinder",
+      "raw": "{\"host\": \"s001.example.test\"}\n{\"host\": \"s002.example.test\"}\n{\"host\": \"s003.example.test\"}\n{\"host\": \"s004.example.test\"}\n{\"host\": \"s005.example.test\"}\n{\"host\": \"s006.example.test\"}\n{\"host\": \"s007.example.test\"}\n{\"host\": \"s008.example.test\"}\n{\"host\": \"s009.example.test\"}\n{\"host\": \"s010.example.test\"}\n{\"host\": \"s011.example.test\"}\n{\"host\": \"s012.example.test\"}\n{\"host\": \"s013.example.test\"}\n{\"host\": \"s014.example.test\"}\n{\"host\": \"s015.example.test\"}\n{\"host\": \"s016.example.test\"}\n{\"host\": \"s017.example.test\"}\n{\"host\": \"s018.example.test\"}\n{\"host\": \"s019.example.test\"}\n{\"host\": \"s020.example.test\"}\n{\"host\": \"s021.example.test\"}\n{\"host\": \"s022.example.test\"}\n{\"host\": \"s023.example.test\"}\n{\"host\": \"s024.example.test\"}\n{\"host\": \"s025.example.test\"}\n{\"host\": \"s026.example.test\"}\n{\"host\": \"s027.example.test\"}\n{\"host\": \"s028.example.test\"}\n{\"host\": \"s029.example.test\"}\n{\"host\": \"s030.example.test\"}\n{\"host\": \"s031.example.test\"}\n{\"host\": \"s032.example.test\"}\n{\"host\": \"s033.example.test\"}\n{\"host\": \"s034.example.test\"}\n{\"host\": \"s035.example.test\"}\n{\"host\": \"s036.example.test\"}\n{\"host\": \"s037.example.test\"}\n{\"host\": \"s038.example.test\"}\n{\"host\": \"s039.example.test\"}\n{\"host\": \"s040.example.test\"}\n{\"host\": \"s041.example.test\"}\n{\"host\": \"s042.example.test\"}\n{\"host\": \"s043.example.test\"}\n{\"host\": \"s044.example.test\"}\n{\"host\": \"s045.example.test\"}\n{\"host\": \"s046.example.test\"}\n{\"host\": \"s047.example.test\"}\n{\"host\": \"s048.example.test\"}\n{\"host\": \"s049.example.test\"}\n{\"host\": \"s050.example.test\"}\n{\"host\": \"s051.example.test\"}\n{\"host\": \"s052.example.test\"}\n{\"host\": \"s053.example.test\"}\n{\"host\": \"s054.example.test\"}\n{\"host\": \"s055.example.test\"}\n{\"host\": \"s056.example.test\"}\n{\"host\": \"s057.example.test\"}\n{\"host\": \"s058.example.test\"}\n{\"host\": \"s059.example.test\"}\n{\"host\": \"s060.example.test\"}\n{\"host\": \"s061.example.test\"}\n{\"host\": \"s062.example.test\"}\n{\"host\": \"s063.example.test\"}\n{\"host\": \"s064.example.test\"}\n{\"host\": \"s065.example.test\"}\n{\"host\": \"s066.example.test\"}\n{\"host\": \"s067.example.test\"}\n{\"host\": \"s068.example.test\"}\n{\"host\": \"s069.example.test\"}\n{\"host\": \"s070.example.test\"}\n{\"host\": \"s071.example.test\"}\n{\"host\": \"s072.example.test\"}\n{\"host\": \"s073.example.test\"}\n{\"host\": \"s074.example.test\"}\n{\"host\": \"s075.example.test\"}\n{\"host\": \"s076.example.test\"}\n{\"host\": \"s077.example.test\"}\n{\"host\": \"s078.example.test\"}\n{\"host\": \"s079.example.test\"}\n{\"host\": \"s080.example.test\"}\n{\"host\": \"s081.example.test\"}\n{\"host\": \"s082.example.test\"}\n{\"host\": \"s083.example.test\"}\n{\"host\": \"s084.example.test\"}\n{\"host\": \"s085.example.test\"}\n{\"host\": \"s086.example.test\"}\n{\"host\": \"s087.example.test\"}\n{\"host\": \"s088.example.test\"}\n{\"host\": \"s089.example.test\"}\n{\"host\": \"s090.example.test\"}\n{\"host\": \"s091.example.test\"}\n{\"host\": \"s092.example.test\"}\n{\"host\": \"s093.example.test\"}\n{\"host\": \"s094.example.test\"}\n{\"host\": \"s095.example.test\"}\n{\"host\": \"s096.example.test\"}\n{\"host\": \"s097.example.test\"}\n{\"host\": \"s098.example.test\"}\n{\"host\": \"s099.example.test\"}\n{\"host\": \"s100.example.test\"}\n{\"host\": \"s101.example.test\"}\n",
+      "expected": {
+        "status": "PARTIAL",
+        "evidence": true,
+        "reason": "truncated",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[PASSIVE SUBDOMAIN INVENTORY \u2014 NOT ACTIVELY VERIFIED]\ns001.example.test\ns002.example.test\ns003.example.test\ns004.example.test\ns005.example.test\ns006.example.test\ns007.example.test\ns008.example.test\ns009.example.test\ns010.example.test\ns011.example.test\ns012.example.test\ns013.example.test\ns014.example.test\ns015.example.test\ns016.example.test\ns017.example.test\ns018.example.test\ns019.example.test\ns020.example.test\ns021.example.test\ns022.example.test\ns023.example.test\ns024.example.test\ns025.example.test\ns026.example.test\ns027.example.test\ns028.example.test\ns029.example.test\ns030.example.test\ns031.example.test\ns032.example.test\ns033.example.test\ns034.example.test\ns035.example.test\ns036.example.test\ns037.example.test\ns038.example.test\ns039.example.test\ns040.example.test\ns041.example.test\ns042.example.test\ns043.example.test\ns044.example.test\ns045.example.test\ns046.example.test\ns047.example.test\ns048.example.test\ns049.example.test\ns050.example.test\ns051.example.test\ns052.example.test\ns053.example.test\ns054.example.test\ns055.example.test\ns056.example.test\ns057.example.test\ns058.example.test\ns059.example.test\ns060.example.test\ns061.example.test\ns062.example.test\ns063.example.test\ns064.example.test\ns065.example.test\ns066.example.test\ns067.example.test\ns068.example.test\ns069.example.test\ns070.example.test\ns071.example.test\ns072.example.test\ns073.example.test\ns074.example.test\ns075.example.test\ns076.example.test\ns077.example.test\ns078.example.test\ns079.example.test\ns080.example.test\ns081.example.test\ns082.example.test\ns083.example.test\ns084.example.test\ns085.example.test\ns086.example.test\ns087.example.test\ns088.example.test\ns089.example.test\ns090.example.test\ns091.example.test\ns092.example.test\ns093.example.test\ns094.example.test\ns095.example.test\ns096.example.test\ns097.example.test\ns098.example.test\ns099.example.test\ns100.example.test\n[Results capped for display]"
+      },
+      "sha256": "f51daa9dec1adc871b37ba323d45e54023c6758ff4bcc062297bf031696698d8"
+    }
+  ]
+}
