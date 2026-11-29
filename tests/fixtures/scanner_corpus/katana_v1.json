@@ -188,6 +188,20 @@
         "summary": "[!] katana: Web scanner target cannot contain credentials, fragment or query"
       },
       "sha256": "f22621981d2d3529c68e41a71bf21d96f20896d6b30f76e59045403b60cc07e5"
+    },
+    {
+      "id": "katana-timeout",
+      "target": "https://example.test",
+      "output": "[!] Timed out after 90s: /fake/katana",
+      "expected": {
+        "status": "PARTIAL",
+        "evidence": false,
+        "reason": "timeout",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[!] katana did not complete (PARTIAL); raw scanner diagnostics omitted because they may contain secrets."
+      },
+      "sha256": "d80c3481bcb1617508fb5a514365b622beba1ef6b73eb74af1e728f0a4706c42"
     }
   ]
 }
