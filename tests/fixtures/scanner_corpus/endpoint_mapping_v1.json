@@ -1,0 +1,270 @@
+{
+  "schema": "penx-endpoint-mapping-corpus-v1",
+  "provenance": {
+    "kind": "hand-authored-synthetic",
+    "note": "Synthetic endpoint-mapping outcomes replayed through the real run_endpoint_mapping adapter; no live network I/O, no real Katana or ffuf binary, no subprocess. The native binaries, wordlist, external process runner, sleeps, and inventory persistence are mocked; socket/subprocess/requests are guarded and asserted never called. Query values are never replayed or fuzzed and the inventory only stores same-origin paths and parameter names.",
+    "baseline": "PenX endpoint-mapping adapter, tools.run_endpoint_mapping"
+  },
+  "cases": [
+    {
+      "id": "em_missing_katana",
+      "target": "https://example.test",
+      "ffuf_path": "/fake/ffuf",
+      "expected": {
+        "status": "FAILED",
+        "evidence": false,
+        "reason": "missing_dependency",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[!] Endpoint mapping needs both Katana and ffuf installed; run --setup-native or configure PENX_KATANA_PATH and PENX_FFUF_PATH. No scan started."
+      },
+      "sha256": "46c7e1e8bf45ecdfff019f68bd218f3156c20eae7cc50c4a3178f3cbc677a8c8"
+    },
+    {
+      "id": "em_missing_ffuf",
+      "target": "https://example.test",
+      "katana_path": "/fake/katana",
+      "expected": {
+        "status": "FAILED",
+        "evidence": false,
+        "reason": "missing_dependency",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[!] Endpoint mapping needs both Katana and ffuf installed; run --setup-native or configure PENX_KATANA_PATH and PENX_FFUF_PATH. No scan started."
+      },
+      "sha256": "1b5e39f5da8905da2ffff60fe7eb0c65d2b193144be3593dc88ca6c0a7a19a93"
+    },
+    {
+      "id": "em_katana_timeout",
+      "target": "https://example.test",
+      "katana_path": "/fake/katana",
+      "ffuf_path": "/fake/ffuf",
+      "ffuf_wordlist": [
+        "robots.txt",
+        "sitemap.xml",
+        "admin"
+      ],
+      "katana_output": "[!] Timed out after 18s",
+      "expected": {
+        "status": "PARTIAL",
+        "evidence": false,
+        "reason": "timeout",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[!] Katana mapping did not complete; no ffuf probes were started.\n[!] katana did not complete (PARTIAL); raw scanner diagnostics omitted because they may contain secrets."
+      },
+      "sha256": "9df7854f3043c395504d832c12377d37b8a6f193ed2615a5a3055b2b52901adb"
+    },
+    {
+      "id": "em_katana_no_discovery",
+      "target": "https://example.test",
+      "katana_path": "/fake/katana",
+      "ffuf_path": "/fake/ffuf",
+      "ffuf_wordlist": [
+        "robots.txt",
+        "sitemap.xml",
+        "admin"
+      ],
+      "katana_output": "",
+      "expected": {
+        "status": "COMPLETE",
+        "evidence": false,
+        "reason": null,
+        "coverage": "COMPLETE",
+        "rules": [],
+        "summary": "[!] Katana did not return any validated same-origin endpoints; no follow-on ffuf requests were started."
+      },
+      "sha256": "10e2729f9a0f75f17f6cf8bbc84ccba5190a7a141ba27dfef7f8e27f31826592"
+    },
+    {
+      "id": "em_katana_malformed",
+      "target": "https://example.test",
+      "katana_path": "/fake/katana",
+      "ffuf_path": "/fake/ffuf",
+      "ffuf_wordlist": [
+        "robots.txt",
+        "sitemap.xml",
+        "admin"
+      ],
+      "katana_output": "this is not json",
+      "expected": {
+        "status": "PARTIAL",
+        "evidence": false,
+        "reason": "parse_invalid",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[!] Katana did not return any validated same-origin endpoints; no follow-on ffuf requests were started. (1 unusable JSONL rows)"
+      },
+      "sha256": "0507bbf38eed62ae841fd687a7c6e4714b38301ebccf12df0438009cdc42dc1d"
+    },
+    {
+      "id": "em_happy_path",
+      "target": "https://example.test",
+      "katana_path": "/fake/katana",
+      "ffuf_path": "/fake/ffuf",
+      "ffuf_wordlist": [
+        "robots.txt",
+        "sitemap.xml",
+        "admin"
+      ],
+      "katana_output": "{\"request\": {\"endpoint\": \"https://example.test/login\", \"method\": \"GET\"}, \"error\": null}\n{\"request\": {\"endpoint\": \"https://example.test/robots.txt\", \"method\": \"GET\"}, \"error\": null}\n",
+      "ffuf_outputs": [
+        "{\"url\": \"https://example.test/FUZZ/robots.txt\", \"status\": 200}\n"
+      ],
+      "expected": {
+        "status": "COMPLETE",
+        "evidence": true,
+        "reason": null,
+        "coverage": "COMPLETE",
+        "rules": [],
+        "summary": "[MAPPING PLAN] Same origin: https://example.test; at most 24 crawler pages + 4 ffuf candidates (of 56 reserved slots); 2 safe direct-path candidate(s), 0 observed parameter name(s); native request rate <= 2/s, sequential processes; page cap is not a wire-level total-request guarantee. No parameter values are replayed or fuzzed.\n[*] ffuf at https://example.test: 1 in-scope result(s)\n[*] Endpoint inventory stored: inv.json\n[SAME-ORIGIN ENDPOINT INVENTORY: paths and parameter names only]\nhttps://example.test/FUZZ/robots.txt [GET]\nhttps://example.test/login [GET]\nhttps://example.test/robots.txt [GET]"
+      },
+      "sha256": "fae5259e73cd831cb8febe3c6420ed4ccba8663628547837d385c9ba21c3d39b"
+    },
+    {
+      "id": "em_ffuf_no_output",
+      "target": "https://example.test",
+      "katana_path": "/fake/katana",
+      "ffuf_path": "/fake/ffuf",
+      "ffuf_wordlist": [
+        "robots.txt",
+        "sitemap.xml",
+        "admin"
+      ],
+      "katana_output": "{\"request\": {\"endpoint\": \"https://example.test/login\", \"method\": \"GET\"}, \"error\": null}\n",
+      "ffuf_outputs": [
+        "[!] Tool returned no output."
+      ],
+      "expected": {
+        "status": "COMPLETE",
+        "evidence": true,
+        "reason": null,
+        "coverage": "COMPLETE",
+        "rules": [],
+        "summary": "[MAPPING PLAN] Same origin: https://example.test; at most 24 crawler pages + 4 ffuf candidates (of 56 reserved slots); 1 safe direct-path candidate(s), 0 observed parameter name(s); native request rate <= 2/s, sequential processes; page cap is not a wire-level total-request guarantee. No parameter values are replayed or fuzzed.\n[*] No ffuf matches reported for https://example.test.\n[*] Endpoint inventory stored: inv.json\n[SAME-ORIGIN ENDPOINT INVENTORY: paths and parameter names only]\nhttps://example.test/login [GET]"
+      },
+      "sha256": "8a1cee2cfafb1112a73165d03062966d8e9074805a1c19dfd9305084c26d2d06"
+    },
+    {
+      "id": "em_ffuf_incomplete",
+      "target": "https://example.test",
+      "katana_path": "/fake/katana",
+      "ffuf_path": "/fake/ffuf",
+      "ffuf_wordlist": [
+        "robots.txt",
+        "sitemap.xml",
+        "admin"
+      ],
+      "katana_output": "{\"request\": {\"endpoint\": \"https://example.test/login\", \"method\": \"GET\"}, \"error\": null}\n",
+      "ffuf_outputs": [
+        "[EXIT CODE 1]"
+      ],
+      "expected": {
+        "status": "PARTIAL",
+        "evidence": true,
+        "reason": "error",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[MAPPING PLAN] Same origin: https://example.test; at most 24 crawler pages + 4 ffuf candidates (of 56 reserved slots); 1 safe direct-path candidate(s), 0 observed parameter name(s); native request rate <= 2/s, sequential processes; page cap is not a wire-level total-request guarantee. No parameter values are replayed or fuzzed.\n[!] ffuf incomplete at https://example.test: [!] ffuf did not complete (FAILED); raw scanner diagnostics omitted because they may contain secrets.\n[*] Endpoint inventory stored: inv.json\n[SAME-ORIGIN ENDPOINT INVENTORY: paths and parameter names only]\nhttps://example.test/login [GET]"
+      },
+      "sha256": "bdadfd2544b85740b8203680d20c8d46d3035b28cba67ed5dd0c2e6e01c20b33"
+    },
+    {
+      "id": "em_ffuf_rejected",
+      "target": "https://example.test",
+      "katana_path": "/fake/katana",
+      "ffuf_path": "/fake/ffuf",
+      "ffuf_wordlist": [
+        "robots.txt",
+        "sitemap.xml",
+        "admin"
+      ],
+      "katana_output": "{\"request\": {\"endpoint\": \"https://example.test/login\", \"method\": \"GET\"}, \"error\": null}\n",
+      "ffuf_outputs": [
+        "{\"url\": \"https://evil.example.com/api\", \"status\": 200}\n"
+      ],
+      "expected": {
+        "status": "PARTIAL",
+        "evidence": true,
+        "reason": "parse_invalid",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[MAPPING PLAN] Same origin: https://example.test; at most 24 crawler pages + 4 ffuf candidates (of 56 reserved slots); 1 safe direct-path candidate(s), 0 observed parameter name(s); native request rate <= 2/s, sequential processes; page cap is not a wire-level total-request guarantee. No parameter values are replayed or fuzzed.\n[*] ffuf at https://example.test: 0 in-scope result(s)\n[!] ffuf rejected 1 unusable or unprocessed rows.\n[*] Endpoint inventory stored: inv.json\n[SAME-ORIGIN ENDPOINT INVENTORY: paths and parameter names only]\nhttps://example.test/login [GET]"
+      },
+      "sha256": "bddb0e030ac27e397cf40cbf0c88b16eb83d3191f9cbc4e15dcb2698a6edf72a"
+    },
+    {
+      "id": "em_inventory_save_error",
+      "target": "https://example.test",
+      "katana_path": "/fake/katana",
+      "ffuf_path": "/fake/ffuf",
+      "ffuf_wordlist": [
+        "robots.txt",
+        "sitemap.xml",
+        "admin"
+      ],
+      "katana_output": "{\"request\": {\"endpoint\": \"https://example.test/login\", \"method\": \"GET\"}, \"error\": null}\n",
+      "ffuf_outputs": [
+        "[!] Tool returned no output."
+      ],
+      "save_inventory_error": "ValueError",
+      "expected": {
+        "status": "PARTIAL",
+        "evidence": true,
+        "reason": "error",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[MAPPING PLAN] Same origin: https://example.test; at most 24 crawler pages + 4 ffuf candidates (of 56 reserved slots); 1 safe direct-path candidate(s), 0 observed parameter name(s); native request rate <= 2/s, sequential processes; page cap is not a wire-level total-request guarantee. No parameter values are replayed or fuzzed.\n[*] No ffuf matches reported for https://example.test.\n[!] Endpoint inventory could not be saved: ValueError\n[SAME-ORIGIN ENDPOINT INVENTORY: paths and parameter names only]\nhttps://example.test/login [GET]"
+      },
+      "sha256": "76333f81ca804cf9df771cea193d2f3189fa9d8c9990d9745af9f4c0b696cf3a"
+    },
+    {
+      "id": "em_inventory_capacity",
+      "target": "https://example.test",
+      "katana_path": "/fake/katana",
+      "ffuf_path": "/fake/ffuf",
+      "ffuf_wordlist": [
+        "robots.txt",
+        "sitemap.xml",
+        "admin"
+      ],
+      "katana_output": "{\"request\": {\"endpoint\": \"https://example.test/login\", \"method\": \"GET\"}, \"error\": null}\n",
+      "ffuf_outputs": [
+        "[!] Tool returned no output."
+      ],
+      "preexisting_count": 150,
+      "expected": {
+        "status": "PARTIAL",
+        "evidence": true,
+        "reason": "truncated",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[MAPPING PLAN] Same origin: https://example.test; at most 24 crawler pages + 4 ffuf candidates (of 56 reserved slots); 1 safe direct-path candidate(s), 0 observed parameter name(s); native request rate <= 2/s, sequential processes; page cap is not a wire-level total-request guarantee. No parameter values are replayed or fuzzed.\n[*] No ffuf matches reported for https://example.test.\n[!] Inventory capacity reached: 1 new endpoint(s) could not be saved.\n[*] Endpoint inventory stored: inv.json\n[SAME-ORIGIN ENDPOINT INVENTORY: paths and parameter names only]\nhttps://example.test/login [GET]"
+      },
+      "sha256": "cb0c1f187b3fd4484b46e7fe57457e732b651d280f79487ac7add2c185a661a0"
+    },
+    {
+      "id": "em_budget_exhausted",
+      "target": "https://example.test",
+      "katana_path": "/fake/katana",
+      "ffuf_path": "/fake/ffuf",
+      "ffuf_wordlist": [
+        "robots.txt",
+        "sitemap.xml",
+        "admin"
+      ],
+      "katana_output": "{\"request\": {\"endpoint\": \"https://example.test/api/v1\", \"method\": \"GET\"}, \"error\": null}\n{\"request\": {\"endpoint\": \"https://example.test/admin/settings\", \"method\": \"GET\"}, \"error\": null}\n",
+      "budget": 80,
+      "crawl_page_cap": 78,
+      "expected": {
+        "status": "FAILED",
+        "evidence": false,
+        "reason": "error",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[!] Endpoint mapping: Endpoint mapping budget exhausted before ffuf"
+      },
+      "sha256": "a5a339ed3223a7cdb6bd76123e414e68cef5bed693b211db12f1990345dc9897"
+    }
+  ]
+}
