@@ -57,7 +57,7 @@ Related pre-existing functionality does not by itself satisfy milestone tests, s
 | PX-304 | Partial source | Local SBOM (#171), exact offline OSV candidate matches (#174) and opt-in SEMVER range evaluation; non-SEMVER ranges, snapshot provenance and backport analysis unresolved |
 | PX-305 | Partial source | #226 adds bounded offline configuration/IaC linting; #248 adds 12 synthetic cases including unknown keys. Full format coverage and field acceptance pending |
 | PX-306 | Partial source | #232 derives scanner option constraints from registry; third-party manifest SDK, isolation and field acceptance remain pending |
-| PX-307 | Partial source | #231 adds local pinned template manifest verification, link rejection and atomic publication. Independent provenance, runtime race protection, intrusive-template policy and safe scope audit remain pending |
+| PX-307 | Partial source | #231 adds local pinned template manifest verification, link rejection and atomic publication; #250 adds the intrusive-template policy (pin/verify require explicit consent for non-GET declarations and raw HTTP). Independent provenance, runtime race protection and safe scope audit remain pending |
 | PX-308 | Partial source | Offline-only OpenAPI 3.0/3.1 JSON contract inventory; no API probes, auth state import, schema dereferencing, or independent live API field acceptance |
 | PX-309 | Partial source | Manually scoped loopback GET/status-only role-policy consistency merged (#203); no verified IDOR/BOLA, external endpoints, object-ID fuzzing or production field acceptance |
 | PX-310 | Partial source | #204 merges opt-in private JSON-field presence in the local role matrix; no raw values stored and no verified BOLA/IDOR or public targets |
@@ -271,9 +271,9 @@ All additions must use explicit authorization, fixed bounded probes and conserva
 
 ### PX-307 — Nuclei template policy manager (P2, S/M)
 **Scope:** Explicit template provenance, pinned version/hash, severity/scope filters, request limits and review before any template set changes.
-**Done:** Safe documented defaults, no automatic arbitrary Internet template downloads/execution; templates with intrusive actions require explicit separate consent or are rejected.
-**Tests:** Tampered templates/manifest, path traversal, malicious metadata, unpinned revision and runtime budget.
-**Touches:** scanners/tools.py, application/preflight.py, domain/scan_plan.py.
+**Done:** Safe documented defaults, no automatic arbitrary Internet template downloads/execution; templates with intrusive actions require explicit separate consent or are rejected. #250 adds the intrusive-template policy: `pin` rejects sets containing non-GET method declarations or raw HTTP unless `--allow-intrusive-methods` is passed (the count is recorded in the manifest), and `verify` reclassifies the same hashed bytes and requires a matching manifest count. Bounded YAML composition rejects malformed or over-budget inputs; this is a conservative syntax-level gate, not proof of safe behavior.
+**Tests:** Tampered templates/manifest, path traversal, malicious metadata, unpinned revision and runtime budget. Intrusive-method policy: pin/verify/CLI consent paths, per-file counting, structured YAML and raw HTTP, parser budgets, concurrent file changes, invalid `intrusive_count` manifest values and scan blocking for unconsented sets.
+**Touches:** scanners/native_web_scanners.py, scanners/tools.py, application/nuclei_template_policy.py, application/preflight.py, domain/scan_plan.py, tests/test_px307_nuclei_template_policy.py, docs/SCANNING_AND_REPORTS.md.
 
 ### PX-308 — Offline OpenAPI contract inventory (P2, S/M; separate source slice)
 **Scope:** Strictly local OpenAPI 3.0.x/3.1.x JSON path/method declarations, parameter-name and declared-auth metadata. Preserve source SHA-256 and explicit declaration-not-observation state; no network, spec URL dereferencing, credentials or promotion to scanner inventory.
