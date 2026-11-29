@@ -1,0 +1,295 @@
+{
+  "schema": "penx-config-lint-v1",
+  "provenance": {
+    "kind": "hand-authored-synthetic",
+    "source": "Synthetic configuration/IaC files linted offline; no execution, no network, no real credentials."
+  },
+  "cases": [
+    {
+      "id": "nginx-weak-full",
+      "filename": "nginx.conf",
+      "text": "events {\nhttp {\n  server {\n    ssl_protocols TLSv1 TLSv1.1 TLSv1.2;\n    ssl_ciphers AES128-SHA:DES:HIGH;\n    allow all;\n    server_tokens on;\n  }\n}\n",
+      "sha256": "f8db56baa9fda928b4b2ba0edb9050c9b092412fac5a2759fc899509faff5266",
+      "expected": {
+        "format": "nginx",
+        "coverage": "PARTIAL",
+        "findings": [
+          {
+            "rule_id": "NGINX_SSLV1",
+            "severity": "high",
+            "line": 4,
+            "message": "Weak TLS protocol enabled (TLSv1/TLSv1.1)",
+            "evidence": "ssl_protocols TLSv1 TLSv1.1 TLSv1.2;"
+          },
+          {
+            "rule_id": "NGINX_SSL_CIPHERS",
+            "severity": "medium",
+            "line": 5,
+            "message": "Weak cipher enabled in ssl_ciphers",
+            "evidence": "ssl_ciphers AES128-SHA:DES:HIGH;"
+          },
+          {
+            "rule_id": "NGINX_ALLOW_ALL",
+            "severity": "medium",
+            "line": 6,
+            "message": "Access allowed for all clients",
+            "evidence": "allow all;"
+          },
+          {
+            "rule_id": "NGINX_SERVER_TOKENS_ON",
+            "severity": "low",
+            "line": 7,
+            "message": "Server tokens enabled (server_tokens on)",
+            "evidence": "server_tokens on;"
+          }
+        ],
+        "limitations": [
+          "Rules are heuristic and source-based; findings are observations, not exploitability proofs."
+        ]
+      }
+    },
+    {
+      "id": "nginx-strong-no-findings",
+      "filename": "nginx.conf",
+      "text": "events {\nhttp {\n  server {\n    ssl_protocols TLSv1.2 TLSv1.3;\n    ssl_ciphers ECDHE-ECDSA-AES256-GCM-SHA384:HIGH;\n    server_tokens off;\n  }\n}\n",
+      "sha256": "6da1443506ae993cdbafecb407e03f5aaa8746edef985dcf9d6b325ff3413567",
+      "expected": {
+        "format": "nginx",
+        "coverage": "PARTIAL",
+        "findings": [],
+        "limitations": [
+          "Rules are heuristic and source-based; findings are observations, not exploitability proofs."
+        ]
+      }
+    },
+    {
+      "id": "nginx-excluded-cipher",
+      "filename": "nginx.conf",
+      "text": "http {\n  server {\n    ssl_ciphers !DES:HIGH;\n  }\n}\n",
+      "sha256": "4abe545d984faa4f9e60a8f83f6cdc371d388a34d09614c5e82296761ad3f73c",
+      "expected": {
+        "format": "nginx",
+        "coverage": "PARTIAL",
+        "findings": [],
+        "limitations": [
+          "Rules are heuristic and source-based; findings are observations, not exploitability proofs."
+        ]
+      }
+    },
+    {
+      "id": "apache-indexes-tokens-trace",
+      "filename": "apache.conf",
+      "text": "<directory /var/www>\n    Options Indexes\n    ServerTokens Public\n    TraceEnabled On\n</directory>\n",
+      "sha256": "39f1073d5091f7d30892f352cb1f12e85d948d35b786a1eb13a6a0ea22e1d314",
+      "expected": {
+        "format": "apache",
+        "coverage": "PARTIAL",
+        "findings": [
+          {
+            "rule_id": "APACHE_INDEXES",
+            "severity": "medium",
+            "line": 2,
+            "message": "Directory listing (Indexes) enabled",
+            "evidence": "Options Indexes"
+          },
+          {
+            "rule_id": "APACHE_SERVER_TOKENS",
+            "severity": "low",
+            "line": 3,
+            "message": "ServerTokens Public discloses version",
+            "evidence": "ServerTokens Public"
+          },
+          {
+            "rule_id": "APACHE_TRACE_ON",
+            "severity": "low",
+            "line": 4,
+            "message": "TRACE method enabled (TraceEnabled On)",
+            "evidence": "TraceEnabled On"
+          }
+        ],
+        "limitations": [
+          "Rules are heuristic and source-based; findings are observations, not exploitability proofs."
+        ]
+      }
+    },
+    {
+      "id": "apache-indexes-suppressed",
+      "filename": "apache.conf",
+      "text": "<directory /var/www>\n    Options -Indexes\n</directory>\n",
+      "sha256": "508f9a4e243efff56800b9396f669ea4d9e3a8799f759cf23369cc9dae213e68",
+      "expected": {
+        "format": "apache",
+        "coverage": "PARTIAL",
+        "findings": [],
+        "limitations": [
+          "Rules are heuristic and source-based; findings are observations, not exploitability proofs."
+        ]
+      }
+    },
+    {
+      "id": "docker-compose-full",
+      "filename": "docker-compose.yml",
+      "text": "services:\n  web:\n    image: nginx\n    privileged: true\n    user: root\n    volumes:\n      - /etc:/app/etc\n      - /var/www:/app/www\n    ports:\n      - \"0.0.0.0:8080:8080\"\n    environment:\n      - API_KEY=super-secret\n      - DB_PASSWORD=${DB_PASSWORD}\n",
+      "sha256": "66a4a3e5039d42d4f0833ebfc51e5ca838664ad42c89edb459c659081bd090ee",
+      "expected": {
+        "format": "docker_compose",
+        "coverage": "PARTIAL",
+        "findings": [
+          {
+            "rule_id": "YAML_PRIVILEGED",
+            "severity": "critical",
+            "line": 4,
+            "message": "Container running as privileged",
+            "evidence": "true"
+          },
+          {
+            "rule_id": "YAML_ROOT_USER",
+            "severity": "high",
+            "line": 5,
+            "message": "Container running as root",
+            "evidence": "root"
+          },
+          {
+            "rule_id": "YAML_HOST_MOUNT",
+            "severity": "high",
+            "line": 7,
+            "message": "Sensitive host path mounted into container",
+            "evidence": "- /etc:/app/etc"
+          },
+          {
+            "rule_id": "YAML_ALL_INTERFACE_PORT",
+            "severity": "medium",
+            "line": 10,
+            "message": "Port bound to all interfaces (0.0.0.0)",
+            "evidence": "- \"0.0.0.0:8080:8080\""
+          },
+          {
+            "rule_id": "YAML_ENV_SECRET",
+            "severity": "medium",
+            "line": 12,
+            "message": "Possible secret value in environment variable",
+            "evidence": "API_KEY=***"
+          }
+        ],
+        "limitations": [
+          "Rules are heuristic and source-based; findings are observations, not exploitability proofs."
+        ]
+      }
+    },
+    {
+      "id": "docker-compose-normal-mount",
+      "filename": "docker-compose.yml",
+      "text": "services:\n  web:\n    image: nginx\n    volumes:\n      - /app:/data\n      - /srv/data:/srv\n",
+      "sha256": "073be9e9efa9fd50687ffe32411503de2cf0fde5bf537c357a1668e3d4c9cbab",
+      "expected": {
+        "format": "docker_compose",
+        "coverage": "PARTIAL",
+        "findings": [],
+        "limitations": [
+          "Rules are heuristic and source-based; findings are observations, not exploitability proofs."
+        ]
+      }
+    },
+    {
+      "id": "k8s-privileged-root",
+      "filename": "pod.yaml",
+      "text": "apiVersion: v1\nkind: Pod\nspec:\n  containers:\n    - name: app\n      image: nginx\n      privileged: true\n      user: root\n",
+      "sha256": "ca322123bb42dc1668443930b2983f27909c655004740ed4ce70069e48d8bb27",
+      "expected": {
+        "format": "k8s",
+        "coverage": "PARTIAL",
+        "findings": [
+          {
+            "rule_id": "YAML_PRIVILEGED",
+            "severity": "critical",
+            "line": 7,
+            "message": "Container running as privileged",
+            "evidence": "true"
+          },
+          {
+            "rule_id": "YAML_ROOT_USER",
+            "severity": "high",
+            "line": 8,
+            "message": "Container running as root",
+            "evidence": "root"
+          }
+        ],
+        "limitations": [
+          "Rules are heuristic and source-based; findings are observations, not exploitability proofs."
+        ]
+      }
+    },
+    {
+      "id": "tls-policy-weak",
+      "filename": "policy.json",
+      "text": "{\"protocols\": [\"TLSv1\", \"TLSv1.3\"], \"ciphers\": [\"AES128-SHA\", \"DES\"]}",
+      "sha256": "00ff2d4757e4851580260e4b1e9f5534d81a9fc3a0e530dbfe29ba8feb92ff46",
+      "expected": {
+        "format": "tls_policy",
+        "coverage": "PARTIAL",
+        "findings": [
+          {
+            "rule_id": "TLS_PROTOCOL",
+            "severity": "high",
+            "line": 1,
+            "message": "Weak TLS protocol in policy",
+            "evidence": "protocols: ['TLSv1', 'TLSv1.3']"
+          },
+          {
+            "rule_id": "TLS_CIPHER",
+            "severity": "medium",
+            "line": 1,
+            "message": "Weak cipher in policy",
+            "evidence": "ciphers: ['AES128-SHA', 'DES']"
+          }
+        ],
+        "limitations": [
+          "Rules are heuristic and source-based; findings are observations, not exploitability proofs."
+        ]
+      }
+    },
+    {
+      "id": "tls-policy-strong",
+      "filename": "policy.json",
+      "text": "{\"tls\": {\"ssl_protocols\": \"TLSv1.2 TLSv1.3\", \"ssl_ciphers\": \"ECDHE-RSA-AES128-GCM-SHA256:HIGH\"}}",
+      "sha256": "dbbbd4e09da8329a68d5f7495ac2e802004e980df53da20df8b65e4f457bf042",
+      "expected": {
+        "format": "tls_policy",
+        "coverage": "PARTIAL",
+        "findings": [],
+        "limitations": [
+          "Rules are heuristic and source-based; findings are observations, not exploitability proofs."
+        ]
+      }
+    },
+    {
+      "id": "unknown-format-no-findings",
+      "filename": "notes.txt",
+      "text": "hello world\n",
+      "sha256": "a948904f2f0f479b8f8197694b30184b0d2ed1c1cd2a1ec0fb85d299a192a447",
+      "expected": {
+        "format": "unknown",
+        "coverage": "PARTIAL",
+        "findings": [],
+        "limitations": [
+          "Rules are heuristic and source-based; findings are observations, not exploitability proofs.",
+          "Format not recognized; no rules applied. Supported: nginx, apache, docker-compose, k8s, TLS policy."
+        ]
+      }
+    },
+    {
+      "id": "yaml-unknown-keys-ignored",
+      "filename": "docker-compose.yml",
+      "text": "services:\n  web:\n    image: nginx\n    custom_directive: some_value\n    environment:\n      - FOO_BAR=baz\n      - DEBUG=true\n",
+      "sha256": "ebdf5d97c3a31671e8b464cc52bf9eee8b2b7315736eefeb7cf97464579213e8",
+      "expected": {
+        "format": "docker_compose",
+        "coverage": "PARTIAL",
+        "findings": [],
+        "limitations": [
+          "Rules are heuristic and source-based; findings are observations, not exploitability proofs."
+        ]
+      }
+    }
+  ]
+}
