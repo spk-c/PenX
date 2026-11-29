@@ -25,21 +25,19 @@ This table describes the **4 November merged source snapshot**; the v0.6.1 secur
 | **PX-403** | [#165](https://github.com/spk-c/PenX/pull/165): versioned deterministic offline fixture benchmark, exact source-anchor scoring, bounded/redacted metrics, refusal/timeout/invalid-JSON cases | **Partial:** no actual model inference, loaded-model proof, independently reviewed dataset, live precision/recall or operator sign-off |
 | **PX-501** | [#166](https://github.com/spk-c/PenX/pull/166): hardened manual-only authorized scan/SARIF Actions example, pinned actions, no persisted checkout token and hash-locked dependencies with offline contract tests | **Partial:** no target-licensed end-to-end workflow field proof or independently verified SARIF upload in a configured repository |
 
-## Acceptance matrix — all 36 roadmap IDs (4 November 2026)
+## Acceptance matrix — all 39 roadmap IDs (29 November 2026)
 
 **Every row below is an acceptance status, not a claim of absent code.**
-Thirteen IDs have documented merged source/baseline slices, ten have explicit
-dependency blockers and the remaining thirteen have no documented milestone
-acceptance. Related pre-existing PenX functionality may exist; it does not
-by itself satisfy the new milestone's tests, safeguards and field criteria.
-**No complete 36-item roadmap or v1.0 field certification is claimed.**
+27 IDs have documented merged source/baseline slices, 9 have explicit dependency blockers and 3 have no documented milestone acceptance. These categories describe source evidence and unmet gates, not completion percentages.
+Related pre-existing functionality does not by itself satisfy milestone tests, safeguards and field criteria.
+**No complete 39-item roadmap or v1.0 field certification is claimed.**
 
 | ID | Status | Next unmet gate |
 | --- | --- | --- |
 | PX-001 | Partial source | Field matrix: human Windows/Npcap/Kali and backup acceptance |
 | PX-002 | Partial source | [#214](https://github.com/spk-c/PenX/pull/214) adds negative outcome fixtures; remaining real-adapter taxonomy, legacy TUI/DB parity |
-| PX-003 | Partial source | [#214](https://github.com/spk-c/PenX/pull/214) adds negative report-coverage fixtures; external provenance and multi-adapter/PDF field sign-off |
-| PX-004 | Partial source | [#213](https://github.com/spk-c/PenX/pull/213) handles unreadable backup files; [#215](https://github.com/spk-c/PenX/pull/215) adds historical evidence negative fixtures. No authenticated SQL provenance, historical row proof, maintenance/rollback or user DB restore |
+| PX-003 | Partial source | #214 adds negative coverage fixtures; #235–238, #239–240, #243, #245–247 add 122 offline scanner corpus cases; #242 (Nuclei) and #244 (Nmap) remain in review. External provenance, real adapters and PDF field sign-off pending |
+| PX-004 | Partial source | #213 and #223 handle unreadable backup files; #215 adds historical-evidence negatives. No authenticated SQL provenance, historical row proof, maintenance/rollback or user DB restore |
 | PX-005 | Partial source | SBOM/manifests merged; [#220](https://github.com/spk-c/PenX/pull/220) and [#212](https://github.com/spk-c/PenX/pull/212) expand distribution validation; tagged release verification/signing pending |
 | PX-101 | Partial source | [#217](https://github.com/spk-c/PenX/pull/217) adds passive-plan and dispatch authorization regressions; blocked scanner adapter audits, grants, owner field validation remain |
 | PX-102 | Blocked/dependent | Do not auto-resume work until recovery + scope gates |
@@ -53,28 +51,28 @@ by itself satisfy the new milestone's tests, safeguards and field criteria.
 | PX-204 | Blocked/dependent | Dependent human remediation audit workflow |
 | PX-205 | Blocked/dependent | Depends on reviewed evidence quality model |
 | PX-206 | Blocked/dependent | Depends on stable human finding identity and review |
-| PX-301 | Not accepted | Expanded HTTP policy fixture/field acceptance pending |
-| PX-302 | Not accepted | Certificate hygiene fixture/trust acceptance pending |
+| PX-301 | Partial source | #201 adds consent-gated loopback browser preview; #230 expands HTTP configuration observations; #235 adds golden corpus. Independent field acceptance remains pending |
+| PX-302 | Partial source | #229 adds certificate identity and TLS trust-failure categories; #247 adds golden corpus. Independent trust/field acceptance pending |
 | PX-303 | Partial source | [#219](https://github.com/spk-c/PenX/pull/219) adds a read-only DNS/mail posture helper, bounded explicit DKIM selectors and offline resolver fixtures; authorized caller integration and independent field acceptance remain pending. DNSKEY presence is not validated DNSSEC; mail authentication is not verified end to end |
 | PX-304 | Partial source | Local SBOM (#171), exact offline OSV candidate matches (#174) and opt-in SEMVER range evaluation; non-SEMVER ranges, snapshot provenance and backport analysis unresolved |
-| PX-305 | Not accepted | Local IaC/config scan limits and fixture safety pending |
-| PX-306 | Not accepted | Third-party adapter SDK and isolation pending |
-| PX-307 | Not accepted | Template policy/capability and safe scope audit pending |
+| PX-305 | Partial source | #226 adds bounded offline configuration/IaC linting; #248 adds 12 synthetic cases including unknown keys. Full format coverage and field acceptance pending |
+| PX-306 | Partial source | #232 derives scanner option constraints from registry; third-party manifest SDK, isolation and field acceptance remain pending |
+| PX-307 | Partial source | #231 adds local pinned template manifest verification, link rejection and atomic publication. Independent provenance, runtime race protection, intrusive-template policy and safe scope audit remain pending |
 | PX-308 | Partial source | Offline-only OpenAPI 3.0/3.1 JSON contract inventory; no API probes, auth state import, schema dereferencing, or independent live API field acceptance |
 | PX-309 | Partial source | Manually scoped loopback GET/status-only role-policy consistency merged (#203); no verified IDOR/BOLA, external endpoints, object-ID fuzzing or production field acceptance |
-| PX-310 | Source in review | Opt-in private JSON-field presence within existing local role matrix; no raw values stored and no verified BOLA/IDOR or public targets |
+| PX-310 | Partial source | #204 merges opt-in private JSON-field presence in the local role matrix; no raw values stored and no verified BOLA/IDOR or public targets |
 | PX-401 | Partial source | Local LLM diagnostics merged, actual-provider field proof pending |
 | PX-402 | Not accepted | Model-to-source contradiction checks not accepted |
-| PX-403 | Partial source | Synthetic offline scorer merged; live model accuracy unmeasured |
-| PX-404 | Blocked/dependent | Second-pass disagreement dependent on source grounding |
-| PX-405 | Not accepted | Provider freshness/applicability proof pending |
+| PX-403 | Partial source | #165 synthetic offline scorer and #198 opt-in local-model benchmark merged; independently measured model accuracy remains pending |
+| PX-404 | Partial source | #200 adds opt-in evidence-bound second-pass AI critic; source-grounding and independent field acceptance gates remain pending |
+| PX-405 | Partial source | #227 adds cache freshness and applicability diagnostics; independent provider and vendor-backport validation pending |
 | PX-501 | Partial source | Manual-only SARIF workflow source merged, end-to-end field proof absent |
-| PX-502 | Not accepted | [#216](https://github.com/spk-c/PenX/pull/216) adds profile-import safety fixtures; [#233](https://github.com/spk-c/PenX/pull/233) adds bounded offline assessment-bundle export/import and the standard machine report (JSON/SARIF) derived from a validated bundle; automatic import/merge of stored records and path hardening remain |
+| PX-502 | Partial source | #216 adds profile-import safety fixtures; #233 adds bounded offline bundle export/import and JSON/SARIF regeneration. Automatic merge, independent authenticity and field acceptance pending |
 | PX-503 | Blocked/dependent | Depends on accepted PX-104/201 and localhost controls |
 | PX-504 | Not accepted | Native ARM64 runtime and artifact field matrix pending |
 | PX-505 | Blocked/dependent | Blocked on opted-in recurring and delta notifications |
 | PX-506 | Partial source | [#221](https://github.com/spk-c/PenX/pull/221) adds synthetic history paging and warmups, five CI samples and optional offline runtime measurement; [#234](https://github.com/spk-c/PenX/pull/234) adds long-report stress (1000-finding HTML/PDF) and regression thresholds; comparable budget/dashboard and broader acceptance pending |
-| PX-507 | Partial source | [#212](https://github.com/spk-c/PenX/pull/212) changes WinGet drafts to per-user Inno and documents synthetic VM retention; publication, signing, migration and owner sign-off pending |
+| PX-507 | Partial source | #212 changes WinGet drafts to per-user Inno; #225 adds architecture and Scoop persistence checks. Publication, signing, migration and owner sign-off pending |
 
 The [#138 CI repair](https://github.com/spk-c/PenX/pull/138) switched transiently failing Kali mirror installs to a bounded signed-repository CDN fallback. This is infrastructure work, not a roadmap item or a new release.
 
@@ -328,7 +326,7 @@ All additions must use explicit authorization, fixed bounded probes and conserva
 
 ### PX-502 — Interoperable import/export bundles (P2, M)
 **Scope:** Versioned offline exchange of approved assessment findings, evidence anchors, machine reports and corrections, with integrity manifest and redaction.
-**Done:** Round-trip compatible, no path traversal/zip bombs/duplicate-key bypass, separate human annotations, no automatic merging of ambiguous findings; the standard machine report (JSON/SARIF) can be regenerated from a validated bundle (raw evidence is not carried by the bundle, so the regenerated report leaves it empty and derives the rule from each finding name).
+**Done:** Round-trip compatible, no path traversal/zip bombs/duplicate-key bypass, separate human annotations, no automatic merging of ambiguous findings; the standard machine report (JSON/SARIF) can be regenerated from a validated bundle (raw evidence is not carried by the bundle, so the regenerated report leaves it empty and preserves the stored rule identity).
 **Tests:** Golden export/import, corrupt archive, malicious paths, schema downgrade, PII redaction, bundle-to-report round-trip parity with the session report and SARIF.
 
 ### PX-503 — Local-only read-only report viewer (P3, L; depends on PX-104/201)
