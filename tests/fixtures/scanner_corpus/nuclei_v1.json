@@ -1,0 +1,204 @@
+{
+  "schema": "penx-nuclei-corpus-v1",
+  "provenance": {
+    "kind": "hand-authored-synthetic",
+    "note": "Synthetic Nuclei outcomes replayed through the real run_nuclei adapter; no live network I/O, no real Nuclei binary, no subprocess. find_native, nuclei_templates, and run_tool are mocked; socket/subprocess/requests are guarded and asserted never called.",
+    "baseline": "PenX nuclei adapter, tools.run_nuclei"
+  },
+  "cases": [
+    {
+      "id": "nuclei-clean",
+      "target": "https://example.test",
+      "output": "{\"template-id\":\"http-headers\",\"info\":{\"severity\":\"info\",\"name\":\"HTTP Headers\"},\"matched-at\":\"https://example.test\",\"host\":\"https://example.test\"}",
+      "find_native_return": "/fake/nuclei",
+      "nuclei_templates_return": "/fake/nuclei-templates",
+      "expected": {
+        "status": "COMPLETE",
+        "evidence": true,
+        "reason": null,
+        "coverage": "COMPLETE",
+        "rules": [
+          "PENX-NUCLEI-http-headers"
+        ],
+        "summary": "TEMPLATE http-headers | info | HTTP Headers | https://example.test"
+      },
+      "sha256": "cd8cf49a198d7e6c4e1f151128661aa1c4adcdb418b5776a4f01597bf6e67862"
+    },
+    {
+      "id": "nuclei-no-matches",
+      "target": "https://example.test",
+      "output": "[!] Tool returned no output.",
+      "find_native_return": "/fake/nuclei",
+      "nuclei_templates_return": "/fake/nuclei-templates",
+      "expected": {
+        "status": "COMPLETE",
+        "evidence": false,
+        "reason": null,
+        "coverage": "COMPLETE",
+        "rules": [],
+        "summary": "Nuclei returned no template matches. This is not proof that the target is free from vulnerabilities; check coverage and HTTP availability."
+      },
+      "sha256": "9a58948c4d61ed6893a41fed0d7ea69d67f2dd13d1046c88fd9997debd4071a7"
+    },
+    {
+      "id": "nuclei-missing-dependency",
+      "target": "https://example.test",
+      "output": "{\"template-id\":\"http-headers\",\"info\":{\"severity\":\"info\",\"name\":\"HTTP Headers\"},\"matched-at\":\"https://example.test\",\"host\":\"https://example.test\"}",
+      "find_native_return": null,
+      "nuclei_templates_return": "/fake/nuclei-templates",
+      "expected": {
+        "status": "FAILED",
+        "evidence": false,
+        "reason": "missing_dependency",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[!] nuclei not installed. Download its official Windows release and configure PENX_NUCLEI_PATH or add the EXE to PATH. No scan was run."
+      },
+      "sha256": "3ff26a45579c5210ad765ebdd634209c3b5b9ca6c5ee77f2e511828f2e43f66d"
+    },
+    {
+      "id": "nuclei-missing-templates",
+      "target": "https://example.test",
+      "output": "{\"template-id\":\"http-headers\",\"info\":{\"severity\":\"info\",\"name\":\"HTTP Headers\"},\"matched-at\":\"https://example.test\",\"host\":\"https://example.test\"}",
+      "find_native_return": "/fake/nuclei",
+      "nuclei_templates_return": null,
+      "expected": {
+        "status": "FAILED",
+        "evidence": false,
+        "reason": "missing_dependency",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[!] Nuclei templates are not installed. Run PenX.exe --setup-native to install templates with consent, or set PENX_NUCLEI_TEMPLATES to a vetted local templates directory. No Nuclei scan was run."
+      },
+      "sha256": "f3bdd78717f173546d49d0afe471832559221ef8779db5f9e3c4cd4f03a9283c"
+    },
+    {
+      "id": "nuclei-error-exit",
+      "target": "https://example.test",
+      "output": "[EXIT CODE 1]",
+      "find_native_return": "/fake/nuclei",
+      "nuclei_templates_return": "/fake/nuclei-templates",
+      "expected": {
+        "status": "FAILED",
+        "evidence": false,
+        "reason": "error",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[!] nuclei did not complete (FAILED); raw scanner diagnostics omitted because they may contain secrets."
+      },
+      "sha256": "8549c4a1b0684aea23ad35ab89bc8416acefa6bbb4b70436088dc0ebd5930c04"
+    },
+    {
+      "id": "nuclei-error-err",
+      "target": "https://example.test",
+      "output": "[ERROR] scan aborted",
+      "find_native_return": "/fake/nuclei",
+      "nuclei_templates_return": "/fake/nuclei-templates",
+      "expected": {
+        "status": "FAILED",
+        "evidence": false,
+        "reason": "error",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[!] nuclei did not complete (FAILED); raw scanner diagnostics omitted because they may contain secrets."
+      },
+      "sha256": "14e55c20e7258f6cc83107757b3dec38a2416fde3452b07ab898e0b1d26b8146"
+    },
+    {
+      "id": "nuclei-traceback",
+      "target": "https://example.test",
+      "output": "Traceback (most recent call last):\n  File \"nuclei\", line 1\nException",
+      "find_native_return": "/fake/nuclei",
+      "nuclei_templates_return": "/fake/nuclei-templates",
+      "expected": {
+        "status": "FAILED",
+        "evidence": false,
+        "reason": "error",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[!] nuclei did not complete (FAILED); raw scanner diagnostics omitted because they may contain secrets."
+      },
+      "sha256": "c3a4aeed9c9c661ae7f28e49cfe074202559fe438766cfcdca5e84893fe11188"
+    },
+    {
+      "id": "nuclei-malformed",
+      "target": "https://example.test",
+      "output": "not-json-line\n{invalid json",
+      "find_native_return": "/fake/nuclei",
+      "nuclei_templates_return": "/fake/nuclei-templates",
+      "expected": {
+        "status": "FAILED",
+        "evidence": false,
+        "reason": "parse_invalid",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[!] nuclei emitted no parseable JSONL result; unstructured tool output omitted (may include confidential URLs)."
+      },
+      "sha256": "85409d943c181511de4590a725dc9a4e04cea3465da1923d3d76dfca54bcb2d4"
+    },
+    {
+      "id": "nuclei-wrong-origin",
+      "target": "https://example.test",
+      "output": "{\"template-id\":\"http-headers\",\"info\":{\"severity\":\"info\",\"name\":\"HTTP Headers\"},\"matched-at\":\"https://other.test\",\"host\":\"https://other.test\"}",
+      "find_native_return": "/fake/nuclei",
+      "nuclei_templates_return": "/fake/nuclei-templates",
+      "expected": {
+        "status": "FAILED",
+        "evidence": false,
+        "reason": "parse_invalid",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[!] nuclei emitted no parseable JSONL result; unstructured tool output omitted (may include confidential URLs)."
+      },
+      "sha256": "0d0c131fade596e49256e263c6c9d1dd7cb9ed5d2dd636f4090e0a5c41d9e9fc"
+    },
+    {
+      "id": "nuclei-invalid-target",
+      "target": "example .test",
+      "output": "{\"template-id\":\"http-headers\",\"info\":{\"severity\":\"info\",\"name\":\"HTTP Headers\"},\"matched-at\":\"https://example.test\",\"host\":\"https://example.test\"}",
+      "find_native_return": "/fake/nuclei",
+      "nuclei_templates_return": "/fake/nuclei-templates",
+      "expected": {
+        "status": "FAILED",
+        "evidence": false,
+        "reason": "error",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[!] nuclei: Enter a valid IP address or domain (no whitespace/options)."
+      },
+      "sha256": "295b97081d8b55385af2cd87b607d7d39f0ee36f69f2ffc6b712120a07d62b37"
+    },
+    {
+      "id": "nuclei-severity-invalid",
+      "target": "https://example.test",
+      "output": "{\"template-id\":\"http-headers\",\"info\":{\"severity\":\"bogus\",\"name\":\"HTTP Headers\"},\"matched-at\":\"https://example.test\",\"host\":\"https://example.test\"}",
+      "find_native_return": "/fake/nuclei",
+      "nuclei_templates_return": "/fake/nuclei-templates",
+      "expected": {
+        "status": "FAILED",
+        "evidence": false,
+        "reason": "parse_invalid",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[!] nuclei emitted no parseable JSONL result; unstructured tool output omitted (may include confidential URLs)."
+      },
+      "sha256": "9613bbc6d1f4ea5d4cb11094e4e37c24c6a1f02ace78a29f70e637d8e1b61986"
+    },
+    {
+      "id": "nuclei-credentials-redacted",
+      "target": "https://example.test",
+      "output": "{\"template-id\":\"http-headers\",\"info\":{\"severity\":\"info\",\"name\":\"HTTP Headers\"},\"matched-at\":\"https://user:pass@example.test\",\"host\":\"https://user:pass@example.test\"}",
+      "find_native_return": "/fake/nuclei",
+      "nuclei_templates_return": "/fake/nuclei-templates",
+      "expected": {
+        "status": "FAILED",
+        "evidence": false,
+        "reason": "parse_invalid",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[!] nuclei emitted no parseable JSONL result; unstructured tool output omitted (may include confidential URLs)."
+      },
+      "sha256": "5fe9dfba147c68d699dfcd30a3ac05ca9cb843388eb089a3e57b0c81e8474465"
+    }
+  ]
+}
