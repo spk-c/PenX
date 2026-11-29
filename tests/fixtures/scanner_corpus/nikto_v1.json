@@ -1,0 +1,193 @@
+{
+  "schema": "penx-nikto-corpus-v1",
+  "provenance": {
+    "kind": "hand-authored-synthetic",
+    "note": "Synthetic Nikto raw outputs replayed through the native Nikto adapter; no live network I/O or external binary execution.",
+    "baseline": "PenX nikto adapter, tools.run_nikto"
+  },
+  "cases": [
+    {
+      "id": "nikto-clean-findings",
+      "target": "example.test",
+      "executable": "/usr/bin/nikto",
+      "raw": "Nikto 2.1.0 running on example.test\n--------------------------------------------\n[2026-11-28] Starting scan\n+ OSVDB-12345: Possible cross-site scripting (XSS) vulnerability\n+ /admin: Directory listing may be enabled\nFound 2 potential issues.\nThis website appears to be running an outdated software version.\n",
+      "expected": {
+        "status": "COMPLETE",
+        "evidence": true,
+        "reason": null,
+        "coverage": "COMPLETE",
+        "rules": [
+          "PENX-nikto-observation",
+          "PENX-nikto-observation"
+        ],
+        "summary": "Nikto 2.1.0 running on example.test\n--------------------------------------------\n[2026-11-28] Starting scan\n+ OSVDB-12345: Possible cross-site scripting (XSS) vulnerability\n+ /admin: Directory listing may be enabled\nFound 2 potential issues.\nThis website appears to be running an outdated software version.\n"
+      },
+      "sha256": "47397a16cde29722e4b91c8401db692e743d104a9cfdb5bcae063cb02a0fea37"
+    },
+    {
+      "id": "nikto-clean-banner-only",
+      "target": "example.test",
+      "executable": "/usr/bin/nikto",
+      "raw": "Nikto 2.1.0 running on example.test\n--------------------------------------------\n[2026-11-28] Starting scan\nNo issues found.\n",
+      "expected": {
+        "status": "COMPLETE",
+        "evidence": true,
+        "reason": null,
+        "coverage": "COMPLETE",
+        "rules": [],
+        "summary": "Nikto 2.1.0 running on example.test\n--------------------------------------------\n[2026-11-28] Starting scan\nNo issues found.\n"
+      },
+      "sha256": "e673e1a395dd3fbefedd04c30e1726ed58fc1b17ddf13fe9b0c42141dc3c4f15"
+    },
+    {
+      "id": "nikto-unable-to-connect",
+      "target": "example.test",
+      "executable": "/usr/bin/nikto",
+      "raw": "Nikto 2.1.0 running on example.test\n[FAIL] Unable to connect to example.test\n",
+      "expected": {
+        "status": "FAILED",
+        "evidence": false,
+        "reason": "error",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "Nikto 2.1.0 running on example.test\n[FAIL] Unable to connect to example.test\n"
+      },
+      "sha256": "94ff5275b1f0bb9576c524267fdf1c0dfa46e179f1c8e1c2c9ab333fbbc609ae"
+    },
+    {
+      "id": "nikto-required-module-not-found",
+      "target": "example.test",
+      "executable": "/usr/bin/nikto",
+      "raw": "Nikto 2.1.0 running on example.test\nRequired module not found: libssl\n",
+      "expected": {
+        "status": "FAILED",
+        "evidence": false,
+        "reason": "error",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "Nikto 2.1.0 running on example.test\nRequired module not found: libssl\n"
+      },
+      "sha256": "3a7a82ea85d4f7994b5716629684f1df7aec8ade9c881c3377878496e841f86a"
+    },
+    {
+      "id": "nikto-port-option-full-uri",
+      "target": "example.test",
+      "executable": "/usr/bin/nikto",
+      "raw": "Nikto 2.1.0 running on example.test\nThe -port option cannot be used with a full URI\n",
+      "expected": {
+        "status": "FAILED",
+        "evidence": false,
+        "reason": "error",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "Nikto 2.1.0 running on example.test\nThe -port option cannot be used with a full URI\n"
+      },
+      "sha256": "d7ff16dbdc5391f3b09946b6adb3aa183c545d4dec22427f4991ea7bf04d7db2"
+    },
+    {
+      "id": "nikto-error-limit-reached",
+      "target": "example.test",
+      "executable": "/usr/bin/nikto",
+      "raw": "Nikto 2.1.0 running on example.test\nFound 1 potential issue.\nerror limit (5) reached\n",
+      "expected": {
+        "status": "PARTIAL",
+        "evidence": false,
+        "reason": "error",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "Nikto 2.1.0 running on example.test\nFound 1 potential issue.\nerror limit (5) reached\n"
+      },
+      "sha256": "5f7e387a9912457637a0f67c294488cdc4ad90160bead5d3fc5e7410d6e8aee6"
+    },
+    {
+      "id": "nikto-ssl-connect-failed",
+      "target": "example.test",
+      "executable": "/usr/bin/nikto",
+      "raw": "Nikto 2.1.0 running on example.test\nssl connect failed\n",
+      "expected": {
+        "status": "PARTIAL",
+        "evidence": false,
+        "reason": "error",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "Nikto 2.1.0 running on example.test\nssl connect failed\n"
+      },
+      "sha256": "1a299a4d3f3c703b1378569a0fc7e67ebaa2618de2117ac5c4be3b7d01a1b9ca"
+    },
+    {
+      "id": "nikto-scan-terminated-errors",
+      "target": "example.test",
+      "executable": "/usr/bin/nikto",
+      "raw": "Nikto 2.1.0 running on example.test\nscan terminated: 3 errors\n",
+      "expected": {
+        "status": "PARTIAL",
+        "evidence": false,
+        "reason": "error",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "Nikto 2.1.0 running on example.test\nscan terminated: 3 errors\n"
+      },
+      "sha256": "869d4feecbad1cd64a756a894487e6ae3f70adae3a4837e9b89cbf25e044d3ff"
+    },
+    {
+      "id": "nikto-error-limit-already-failed",
+      "target": "example.test",
+      "executable": "/usr/bin/nikto",
+      "raw": "[ERROR] error limit (5) reached\n",
+      "expected": {
+        "status": "FAILED",
+        "evidence": false,
+        "reason": "error",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[ERROR] error limit (5) reached\n"
+      },
+      "sha256": "06618fa5b3f7efa172fdc803a360685e4a58168f1d47aa4c7c25126480b279ea"
+    },
+    {
+      "id": "nikto-missing-dependency",
+      "target": "example.test",
+      "executable": null,
+      "raw": "",
+      "expected": {
+        "status": "FAILED",
+        "evidence": false,
+        "reason": "missing_dependency",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[!] Nikto unavailable. Install the genuine Nikto scanner (Windows: install-windows.bat; Linux: apt install nikto), or set PENX_NIKTO_PATH manually. No vulnerability scan was performed."
+      },
+      "sha256": "7ca98008811f6df7baf4752648bc82f312c6d50d793dfcff28dbe76f2cac25c9"
+    },
+    {
+      "id": "nikto-timeout-banner",
+      "target": "example.test",
+      "executable": "/usr/bin/nikto",
+      "raw": "[!] Timed out after 300 seconds\n",
+      "expected": {
+        "status": "PARTIAL",
+        "evidence": false,
+        "reason": "timeout",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[!] Timed out after 300 seconds\n"
+      },
+      "sha256": "a20e098830114ed99cff1872d8dc6191c6025d9ff40ce0778cd8406da8f4c117"
+    },
+    {
+      "id": "nikto-traceback",
+      "target": "example.test",
+      "executable": "/usr/bin/nikto",
+      "raw": "Traceback (most recent call last):\n  File \"nikto.pl\", line 1\nSyntaxError: unexpected EOF\n",
+      "expected": {
+        "status": "FAILED",
+        "evidence": false,
+        "reason": "error",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "Traceback (most recent call last):\n  File \"nikto.pl\", line 1\nSyntaxError: unexpected EOF\n"
+      },
+      "sha256": "ce99083b936f07a1588c2813ba78eb394d333df9ed25210b086460826f0eaf4e"
+    }
+  ]
+}
