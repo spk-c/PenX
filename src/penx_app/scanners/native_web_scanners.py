@@ -16,8 +16,8 @@ import subprocess
 import tempfile
 from urllib.parse import urlsplit
 
-import yaml
-from yaml.nodes import MappingNode, ScalarNode, SequenceNode
+import yaml  # type: ignore[import-untyped]
+from yaml.nodes import MappingNode, ScalarNode, SequenceNode  # type: ignore[import-untyped]
 
 from penx_app.app_paths import APP_ROOT
 from penx_app.domain.local_review import strict_json
