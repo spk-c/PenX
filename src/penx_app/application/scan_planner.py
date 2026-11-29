@@ -45,6 +45,7 @@ _BUILTIN_TIMEOUTS = {
     'nmap': 180, 'whois': 120, 'whatweb': 60, 'http_headers': 120,
     'dns': 60, 'nikto': 300, 'nuclei': 240, 'httpx': 45, 'ffuf': 70,
     'endpoint_mapping': 180, 'subfinder': 135, 'katana': 90, 'tls': 60,
+    'dns_email_posture': 60,
 }
 _DEFAULT_TIMEOUT = 300
 

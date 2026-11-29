@@ -30,7 +30,7 @@ class ProjectAdapterReviewGates(TestCase):
             "before being categorized for project use.",
         )
         self.assertEqual(
-            PROJECT_SAFE_SCANNERS, frozenset({"4", "5", "8", "d"}))
+            PROJECT_SAFE_SCANNERS, frozenset({"4", "5", "8", "d", "p"}))
         self.assertEqual(
             PROJECT_REVIEW_REQUIRED_SCANNERS,
             frozenset({"1", "2", "3", "6", "7", "9", "e", "s", "c"}),

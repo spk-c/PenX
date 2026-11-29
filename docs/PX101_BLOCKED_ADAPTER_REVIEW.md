@@ -6,8 +6,11 @@ contract, **not** an operator sign-off, scanner rollout, or authorization to
 scan a third-party host. No live tests or real target scans were performed.
 
 The existing project dispatch policy permits **only** `4` HTTP headers,
-`5` DNS, `8` httpx, and `d` TLS, plus the separately checked passive
-profile. It requires a concrete approved target, scoped duration/rate budget,
+`5` DNS, `8` httpx, `d` TLS, and `p` DNS email posture, plus the separately
+checked passive profile. `p` is treated as safe because it is read-only: it
+sends no mail, never guesses DKIM selectors, never discovers subdomains, and
+never connects to the assessed host, so it carries the same trust class as
+`5` DNS. It requires a concrete approved target, scoped duration/rate budget,
 sequential execution, and a fresh approval recheck before supported outbound
 requests. Everything else remains rejected **before subprocess or network
 I/O**, including WHOIS (key `2`) and mixed safe/blocked plans.

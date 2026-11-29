@@ -572,6 +572,76 @@ def run_dig(target: str, *, cancel_event=None) -> str:
     return ScannerOutput('\n\n'.join(lines), status=status, evidence=bool(observed),
                          reason=reason)
 
+
+def _format_email_posture(report: dict) -> list[str]:
+    """Render a dns_email_posture report as bounded, reviewable text."""
+    lines = ['[DNS EMAIL POSTURE]', 'Host: ' + str(report['host']), '']
+    summary = report['summary']
+    lines.append('Summary: missing={} unknown={} configured-but-unverified={} '
+                 'observed-misconfiguration={}'.format(
+                     summary['missing'], summary['unknown'],
+                     summary['configured-but-unverified'],
+                     summary['observed-misconfiguration']))
+    lines.append('')
+    labels = {'mx': 'MX', 'spf': 'SPF', 'dmarc': 'DMARC', 'mta_sts': 'MTA-STS',
+              'caa': 'CAA', 'dkim': 'DKIM', 'dnssec': 'DNSSEC'}
+    for rtype in ('mx', 'spf', 'dmarc', 'mta_sts', 'caa', 'dkim', 'dnssec'):
+        record = report['records'][rtype]
+        line = labels[rtype] + ': ' + str(record['state'])
+        reason = record.get('reason') or ''
+        if reason:
+            line += ' (' + reason + ')'
+        lines.append(line)
+        values = record.get('values') or []
+        if values:
+            lines.append('  values: ' + ', '.join(str(v) for v in values))
+    diagnostics = report.get('diagnostics') or ''
+    if diagnostics:
+        lines.append('')
+        lines.append('Diagnostics: ' + diagnostics)
+    lines.append('')
+    lines.append('Note: DNS-only posture indicator. It does not verify mailbox')
+    lines.append('existence, mail authentication, or deliverability. Treat as')
+    lines.append('informational; SPF/DMARC are local policy hints, not proof.')
+    return lines
+
+
+def run_dns_email_posture(target: str, *, cancel_event=None) -> str:
+    """Read-only DNS/email-domain posture; never sends mail or guesses selectors.
+
+    The caller must have domain authorization; this adapter only issues bounded
+    DNS lookups and renders the posture report.
+    """
+    cancelled = _cancelled_before_start(cancel_event)
+    if cancelled is not None:
+        return cancelled
+    try:
+        host = _host(target)
+        if '/' in host:
+            return ScannerOutput('[!] DNS email posture expects a single domain/IP, not a subnet.',
+                                 status="FAILED", evidence=False,
+                                 reason="scope_denied")
+        import dns.resolver  # noqa: F401  presence check; the helper re-imports
+    except ImportError:
+        return ScannerOutput(
+            '[!] Missing dnspython. Run: python -m pip install dnspython',
+            status="FAILED", evidence=False, reason="missing_dependency")
+    except ValueError as exc:
+        return ScannerOutput('[!] DNS email posture: ' + str(exc),
+                             status="FAILED", evidence=False, reason="error")
+    try:
+        project_rate_before_io(cancel_event)
+        from penx_app.scanners.passive_recon import dns_email_posture
+        report = dns_email_posture(host)
+    except ValueError as exc:
+        return ScannerOutput('[!] DNS email posture: ' + str(exc),
+                             status="FAILED", evidence=False, reason="error")
+    return ScannerOutput('\n'.join(_format_email_posture(report)),
+                         status="COMPLETE",
+                         evidence=bool(report['summary']['evidence']),
+                         reason=None)
+
+
 def run_nikto(target: str, *, cancel_event=None) -> str:
     cancelled = _cancelled_before_start(cancel_event)
     if cancelled is not None:
@@ -1277,6 +1347,7 @@ TOOLS_MENU = {
     's': ('subfinder (passive subdomains)', run_subfinder),
     'c': ('katana (same-host crawl, explicit opt-in)', run_katana),
     'd': ('TLS certificate and handshake', run_tls_check),
+    'p': ('DNS email posture (read-only)', run_dns_email_posture),
 }
 
 

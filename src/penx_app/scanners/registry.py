@@ -29,5 +29,6 @@ SCANNERS = {spec.key: spec for spec in (
     ScannerSpec('s', 'subfinder'),
     ScannerSpec('c', 'katana', True, True),
     ScannerSpec('d', 'tls'),
+    ScannerSpec('p', 'dns_email_posture'),
 )}
 CONSENT_KEYS = frozenset(key for key, spec in SCANNERS.items() if spec.consent)
