@@ -1,0 +1,193 @@
+{
+  "schema": "penx-katana-corpus-v1",
+  "provenance": {
+    "kind": "hand-authored-synthetic",
+    "note": "Synthetic Katana JSONL crawl output replayed through the native Katana adapter; no live network I/O, no real crawler, no subprocess.",
+    "baseline": "PenX katana adapter, tools.run_katana"
+  },
+  "cases": [
+    {
+      "id": "katana-clean",
+      "target": "https://example.test",
+      "output": "{\"request\": {\"endpoint\": \"https://example.test/\"}}\n{\"request\": {\"endpoint\": \"https://example.test/about\"}}\n{\"request\": {\"endpoint\": \"https://example.test/contact\"}}\n",
+      "expected": {
+        "status": "COMPLETE",
+        "evidence": true,
+        "reason": null,
+        "coverage": "COMPLETE",
+        "rules": [],
+        "summary": "[SAME-HOST CRAWL INVENTORY]\nhttps://example.test/\nhttps://example.test/about\nhttps://example.test/contact"
+      },
+      "sha256": "9d60daa450af5743250d0f040a4f2c293d5c8307ba7ecab012673575c46e1ddf"
+    },
+    {
+      "id": "katana-root-only",
+      "target": "https://example.test",
+      "output": "{\"request\": {\"endpoint\": \"https://example.test/\"}}\n",
+      "expected": {
+        "status": "COMPLETE",
+        "evidence": true,
+        "reason": null,
+        "coverage": "COMPLETE",
+        "rules": [],
+        "summary": "[SAME-HOST CRAWL INVENTORY]\nhttps://example.test/"
+      },
+      "sha256": "c54a76071221f498a70d6a8673a7381bae063c8a969f4fc43a4a2bd8c487e3b6"
+    },
+    {
+      "id": "katana-no-discovery",
+      "target": "https://example.test",
+      "output": "{\"request\": {\"endpoint\": \"https://other.example.test/\"}}\n{\"request\": {\"endpoint\": \"https://example.test.evil/\"}}\n",
+      "expected": {
+        "status": "COMPLETE",
+        "evidence": false,
+        "reason": null,
+        "coverage": "COMPLETE",
+        "rules": [],
+        "summary": "[*] No in-scope URLs discovered (no pages verified)."
+      },
+      "sha256": "6ef04141110d71c1578c453b02be010ec4b770541e280b35a7690015b1084cac"
+    },
+    {
+      "id": "katana-empty-output",
+      "target": "https://example.test",
+      "output": "",
+      "expected": {
+        "status": "COMPLETE",
+        "evidence": false,
+        "reason": null,
+        "coverage": "COMPLETE",
+        "rules": [],
+        "summary": "[*] No in-scope URLs discovered (no pages verified)."
+      },
+      "sha256": "47b5ca1b61fb680bc0a87d70d986a3bffee3f222188265bd154d57f86eb5ebef"
+    },
+    {
+      "id": "katana-malformed",
+      "target": "https://example.test",
+      "output": "{\"request\": {\"endpoint\": \"https://example.test/valid\"}}\nnot valid json\n{\"request\": {}}\n",
+      "expected": {
+        "status": "PARTIAL",
+        "evidence": true,
+        "reason": "parse_invalid",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[!] Katana had 2 malformed JSONL record(s); crawl incomplete.\n[SAME-HOST CRAWL INVENTORY]\nhttps://example.test/valid"
+      },
+      "sha256": "fe45016b474955eae79f2644ead8a0673d650c726e6c1add7438bb8c1b4cf71a"
+    },
+    {
+      "id": "katana-io-timeout",
+      "target": "https://example.test",
+      "output": "{\"request\": {\"endpoint\": \"https://example.test/\"}, \"error\": \"GET https://example.test: cause=i/o timeout\"}\n{\"request\": {\"endpoint\": \"https://example.test/other\"}, \"error\": \"GET https://example.test/other: cause=i/o timeout\"}\n",
+      "expected": {
+        "status": "PARTIAL",
+        "evidence": false,
+        "reason": "error",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[!] Katana had 2 failed HTTP request(s), e.g. timeout; crawl incomplete."
+      },
+      "sha256": "e9feb1470b70e1f7f05a736dd07467c529c66f806151dec82ddaa785a11e76b6"
+    },
+    {
+      "id": "katana-oversized",
+      "target": "https://a-very-long-subdomain.example.test",
+      "output": "{\"request\": {\"endpoint\": \"https://a-very-long-subdomain.example.test/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}\n",
+      "expected": {
+        "status": "PARTIAL",
+        "evidence": false,
+        "reason": "truncated",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[!] Katana had 1 overlong URL(s) omitted; crawl incomplete."
+      },
+      "sha256": "5a189cf5a0e65d21a41d785c20f8bc6a36f8974182ef998c3bba8b87e924fafd"
+    },
+    {
+      "id": "katana-mixed",
+      "target": "https://example.test",
+      "output": "{\"request\": {\"endpoint\": \"https://example.test/valid\"}}\n{\"request\": {\"endpoint\": \"https://example.test/fail\"}, \"error\": \"GET https://example.test/fail: cause=i/o timeout\"}\nnot valid json\n",
+      "expected": {
+        "status": "PARTIAL",
+        "evidence": true,
+        "reason": "parse_invalid",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[!] Katana had 1 failed HTTP request(s), e.g. timeout and 1 malformed JSONL record(s); crawl incomplete.\n[SAME-HOST CRAWL INVENTORY]\nhttps://example.test/valid"
+      },
+      "sha256": "5b12a8159be00d60fb1e86b64d297886ca14705cb22b9f3495c13ccab0e8ec6c"
+    },
+    {
+      "id": "katana-capped",
+      "target": "https://example.test",
+      "output": "{\"request\": {\"endpoint\": \"https://example.test/page0\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page1\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page2\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page3\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page4\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page5\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page6\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page7\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page8\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page9\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page10\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page11\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page12\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page13\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page14\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page15\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page16\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page17\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page18\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page19\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page20\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page21\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page22\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page23\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page24\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page25\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page26\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page27\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page28\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page29\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page30\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page31\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page32\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page33\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page34\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page35\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page36\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page37\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page38\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page39\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page40\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page41\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page42\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page43\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page44\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page45\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page46\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page47\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page48\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page49\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page50\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page51\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page52\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page53\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page54\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page55\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page56\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page57\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page58\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page59\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page60\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page61\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page62\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page63\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page64\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page65\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page66\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page67\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page68\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page69\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page70\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page71\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page72\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page73\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page74\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page75\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page76\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page77\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page78\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page79\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page80\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page81\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page82\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page83\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page84\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page85\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page86\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page87\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page88\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page89\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page90\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page91\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page92\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page93\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page94\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page95\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page96\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page97\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page98\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page99\"}}\n{\"request\": {\"endpoint\": \"https://example.test/page100\"}}\n",
+      "expected": {
+        "status": "PARTIAL",
+        "evidence": true,
+        "reason": "truncated",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[SAME-HOST CRAWL INVENTORY]\nhttps://example.test/page0\nhttps://example.test/page1\nhttps://example.test/page10\nhttps://example.test/page100\nhttps://example.test/page11\nhttps://example.test/page12\nhttps://example.test/page13\nhttps://example.test/page14\nhttps://example.test/page15\nhttps://example.test/page16\nhttps://example.test/page17\nhttps://example.test/page18\nhttps://example.test/page19\nhttps://example.test/page2\nhttps://example.test/page20\nhttps://example.test/page21\nhttps://example.test/page22\nhttps://example.test/page23\nhttps://example.test/page24\nhttps://example.test/page25\nhttps://example.test/page26\nhttps://example.test/page27\nhttps://example.test/page28\nhttps://example.test/page29\nhttps://example.test/page3\nhttps://example.test/page30\nhttps://example.test/page31\nhttps://example.test/page32\nhttps://example.test/page33\nhttps://example.test/page34\nhttps://example.test/page35\nhttps://example.test/page36\nhttps://example.test/page37\nhttps://example.test/page38\nhttps://example.test/page39\nhttps://example.test/page4\nhttps://example.test/page40\nhttps://example.test/page41\nhttps://example.test/page42\nhttps://example.test/page43\nhttps://example.test/page44\nhttps://example.test/page45\nhttps://example.test/page46\nhttps://example.test/page47\nhttps://example.test/page48\nhttps://example.test/page49\nhttps://example.test/page5\nhttps://example.test/page50\nhttps://example.test/page51\nhttps://example.test/page52\nhttps://example.test/page53\nhttps://example.test/page54\nhttps://example.test/page55\nhttps://example.test/page56\nhttps://example.test/page57\nhttps://example.test/page58\nhttps://example.test/page59\nhttps://example.test/page6\nhttps://example.test/page60\nhttps://example.test/page61\nhttps://example.test/page62\nhttps://example.test/page63\nhttps://example.test/page64\nhttps://example.test/page65\nhttps://example.test/page66\nhttps://example.test/page67\nhttps://example.test/page68\nhttps://example.test/page69\nhttps://example.test/page7\nhttps://example.test/page70\nhttps://example.test/page71\nhttps://example.test/page72\nhttps://example.test/page73\nhttps://example.test/page74\nhttps://example.test/page75\nhttps://example.test/page76\nhttps://example.test/page77\nhttps://example.test/page78\nhttps://example.test/page79\nhttps://example.test/page8\nhttps://example.test/page80\nhttps://example.test/page81\nhttps://example.test/page82\nhttps://example.test/page83\nhttps://example.test/page84\nhttps://example.test/page85\nhttps://example.test/page86\nhttps://example.test/page87\nhttps://example.test/page88\nhttps://example.test/page89\nhttps://example.test/page9\nhttps://example.test/page90\nhttps://example.test/page91\nhttps://example.test/page92\nhttps://example.test/page93\nhttps://example.test/page94\nhttps://example.test/page95\nhttps://example.test/page96\nhttps://example.test/page97\nhttps://example.test/page98\n[Results capped for display]"
+      },
+      "sha256": "debac3a4295e024839bdb882a3b00360fb5a90b53276209cba83f0150ebd0b0d"
+    },
+    {
+      "id": "katana-missing-dependency",
+      "target": "https://example.test",
+      "output": "",
+      "expected": {
+        "status": "FAILED",
+        "evidence": false,
+        "reason": "missing_dependency",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[!] Katana is not installed; set PENX_KATANA_PATH. No scan started."
+      },
+      "sha256": "e1cc6a68deb7703bb2439ff04fb8be873d67e9db3ed2984326514026c2673a1e",
+      "find_native_return": null
+    },
+    {
+      "id": "katana-invalid-credentials",
+      "target": "https://user:pass@example.test",
+      "output": "",
+      "expected": {
+        "status": "FAILED",
+        "evidence": false,
+        "reason": "error",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[!] katana: Userinfo and URL fragments are unsupported."
+      },
+      "sha256": "5c2115ecb5cad126493886a46c1136e6dce77ac85c6101e3706bce5cfdb3a9b6"
+    },
+    {
+      "id": "katana-invalid-path",
+      "target": "https://example.test/other",
+      "output": "",
+      "expected": {
+        "status": "FAILED",
+        "evidence": false,
+        "reason": "error",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[!] katana: Use a web origin, without a custom path, for this scan"
+      },
+      "sha256": "b7e4c959d0f67516fbeea53768ce1cb1cc822c6d4cb3b066ccb087d3616f342d"
+    },
+    {
+      "id": "katana-invalid-query",
+      "target": "https://example.test/?x=1",
+      "output": "",
+      "expected": {
+        "status": "FAILED",
+        "evidence": false,
+        "reason": "error",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[!] katana: Web scanner target cannot contain credentials, fragment or query"
+      },
+      "sha256": "f22621981d2d3529c68e41a71bf21d96f20896d6b30f76e59045403b60cc07e5"
+    }
+  ]
+}

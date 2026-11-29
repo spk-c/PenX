@@ -20,6 +20,7 @@ import time as time
 import shutil
 import subprocess as subprocess
 import tempfile
+import xml.etree.ElementTree as ET
 from urllib.parse import urlsplit
 
 import requests
@@ -33,7 +34,7 @@ from penx_app.config import NMAP_PATH, NIKTO_PATH, WHATWEB_PATH
 from penx_app.scanners.scanner_targets import normalize_host, normalize_web_target, target_urls, MAX_CIDR_ADDRESSES
 from penx_app.scanners.project_rate import project_rate_before_io
 from penx_app.scanners.scanner_runtime import find_runtime, executable_env, find_nmap, npcap_present
-from penx_app.scanners.native_web_scanners import find_native, web_endpoint, nuclei_args, httpx_args, ffuf_args, ffuf_words, nuclei_templates, subfinder_args, katana_args, summarize_output
+from penx_app.scanners.native_web_scanners import find_native, web_endpoint, nuclei_args, httpx_args, ffuf_args, ffuf_words, nuclei_templates, subfinder_args, katana_args, summarize_output, verify_nuclei_template_manifest
 from penx_app.scanners.endpoint_inventory import EndpointInventory, load_inventory, save_inventory, normalize_discovery
 from penx_app.scanners.jsonl import load_record
 
@@ -199,17 +200,34 @@ def run_nmap(target: str, *, cancel_event=None) -> str:
         timeout = max(30, min(timeout, 900))
         outcome = _process_outcome(_run_external(args, timeout=timeout, cancel_event=cancel_event))
         report = str(outcome)
+        invalid_xml = False
         try:
-            if xml_file.is_file() and xml_file.stat().st_size <= 2_000_000:
-                xml = xml_file.read_text(encoding='utf-8', errors='replace')
-                if '<nmaprun' in xml and '</nmaprun>' in xml:
-                    report += '\n[NMAP STRUCTURED XML]\n' + xml
+            if xml_file.is_file():
+                with xml_file.open("rb") as handle:
+                    raw_xml = handle.read(2_000_001)
+                if len(raw_xml) > 2_000_000:
+                    invalid_xml = True
+                elif raw_xml.strip():
+                    try:
+                        xml = raw_xml.decode("utf-8")
+                        # Nmap may emit an ordinary DOCTYPE; reject entity
+                        # declarations before parsing, and never resolve DTDs.
+                        if re.search(r"<!ENTITY\b", xml, re.IGNORECASE):
+                            raise ValueError("Unexpected XML entity declaration")
+                        if ET.fromstring(xml).tag != "nmaprun":
+                            raise ValueError("Unexpected Nmap XML root")
+                    except (UnicodeError, ValueError, ET.ParseError):
+                        invalid_xml = True
+                    else:
+                        report += '\n[NMAP STRUCTURED XML]\n' + xml
         except OSError:
-            pass
+            invalid_xml = True
+        status = "PARTIAL" if invalid_xml and outcome.status == "COMPLETE" else outcome.status
+        reason = "parse_invalid" if invalid_xml and outcome.status == "COMPLETE" else outcome.reason
         return ScannerOutput(
-            report, status=outcome.status, evidence=outcome.evidence,
+            report, status=status, evidence=outcome.evidence,
             exit_code=outcome.exit_code, diagnostics=outcome.diagnostics,
-            reason=outcome.reason,
+            reason=reason,
         )
 
 
@@ -634,6 +652,17 @@ def _run_native_web_scanner(scanner: str, target: str, *, cancel_event=None) -> 
                     "[!] Nuclei templates are not installed. Run PenX.exe --setup-native "
                     "to install templates with consent, or set PENX_NUCLEI_TEMPLATES "
                     "to a vetted local templates directory. No Nuclei scan was run.",
+                    status="FAILED", evidence=False,
+                    reason="missing_dependency")
+            verified, note = verify_nuclei_template_manifest(templates)
+            if not verified:
+                # The pinned/verified template set is a required dependency for
+                # Nuclei; the closed reason vocabulary has no separate code for
+                # an unpinned revision, so it is reported as missing_dependency.
+                return ScannerOutput(
+                    f"[!] Nuclei template set is not verified: {note}. "
+                    "Run PenX.exe --setup-native to pin the approved templates, or pin "
+                    "a vetted local set. No Nuclei scan was run.",
                     status="FAILED", evidence=False,
                     reason="missing_dependency")
             args = nuclei_args(executable, origin, templates)

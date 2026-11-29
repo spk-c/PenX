@@ -1,0 +1,286 @@
+{
+  "schema": "penx-tls-corpus-v1",
+  "provenance": {
+    "kind": "hand-authored-synthetic",
+    "note": "Synthetic TLS handshake outcomes replayed through the native TLS adapter; no live network I/O, no real handshake, no subprocess. socket.create_connection and ssl.create_default_context are mocked; socket/subprocess/requests are guarded and asserted never called. The clock is pinned so the 'Days remaining' line is deterministic.",
+    "baseline": "PenX TLS adapter, tools.run_tls_check"
+  },
+  "cases": [
+    {
+      "id": "tls-complete",
+      "target": "https://example.test",
+      "cert": {
+        "notAfter": "Dec 31 23:59:59 2099 GMT",
+        "subject": [
+          [
+            [
+              "commonName",
+              "example.test"
+            ]
+          ]
+        ],
+        "issuer": [
+          [
+            [
+              "commonName",
+              "Example Root CA"
+            ]
+          ]
+        ]
+      },
+      "protocol": "TLSv1.3",
+      "cipher": [
+        "TLS_AES_256_GCM_SHA384",
+        "TLSv1.3",
+        256
+      ],
+      "expected": {
+        "status": "COMPLETE",
+        "evidence": true,
+        "reason": null,
+        "coverage": "COMPLETE",
+        "rules": [],
+        "summary": "[VERIFIED TLS HANDSHAKE] example.test:443\nProtocol: TLSv1.3\nCipher: TLS_AES_256_GCM_SHA384\nCertificate subject: commonName=example.test\nCertificate issuer: commonName=Example Root CA\nCertificate chain: verified against the system trust store\nCertificate expires: 2099-12-31T23:59:59+00:00\nDays remaining: 26695\nNote: This is not a full cipher-suite audit."
+      },
+      "sha256": "a7e71bc4a74e9707e914cbff63ae35bd7222367ba9a5da62ec1ece8dd72a9e1c"
+    },
+    {
+      "id": "tls-expiring-30d",
+      "target": "https://example.test",
+      "cert": {
+        "notAfter": "Dec 14 12:00:00 2026 GMT",
+        "subject": [
+          [
+            [
+              "commonName",
+              "example.test"
+            ]
+          ]
+        ],
+        "issuer": [
+          [
+            [
+              "commonName",
+              "Example Root CA"
+            ]
+          ]
+        ]
+      },
+      "protocol": "TLSv1.3",
+      "cipher": [
+        "TLS_AES_256_GCM_SHA384",
+        "TLSv1.3",
+        256
+      ],
+      "expected": {
+        "status": "COMPLETE",
+        "evidence": true,
+        "reason": null,
+        "coverage": "COMPLETE",
+        "rules": [
+          "PENX-tls-certificate-expiring"
+        ],
+        "summary": "[VERIFIED TLS HANDSHAKE] example.test:443\nProtocol: TLSv1.3\nCipher: TLS_AES_256_GCM_SHA384\nCertificate subject: commonName=example.test\nCertificate issuer: commonName=Example Root CA\nCertificate chain: verified against the system trust store\nCertificate expires: 2026-12-14T12:00:00+00:00\nDays remaining: 15\nNote: This is not a full cipher-suite audit."
+      },
+      "sha256": "e5a0f66673af870759c13c37494be9b177c96928b79744eed19d7bb182e489d0"
+    },
+    {
+      "id": "tls-complete-unknown-identity",
+      "target": "https://example.test",
+      "cert": {
+        "notAfter": "Dec 31 23:59:59 2099 GMT"
+      },
+      "protocol": "TLSv1.3",
+      "cipher": [
+        "TLS_AES_256_GCM_SHA384",
+        "TLSv1.3",
+        256
+      ],
+      "expected": {
+        "status": "COMPLETE",
+        "evidence": true,
+        "reason": null,
+        "coverage": "COMPLETE",
+        "rules": [],
+        "summary": "[VERIFIED TLS HANDSHAKE] example.test:443\nProtocol: TLSv1.3\nCipher: TLS_AES_256_GCM_SHA384\nCertificate subject: unknown\nCertificate issuer: unknown\nCertificate chain: verified against the system trust store\nCertificate expires: 2099-12-31T23:59:59+00:00\nDays remaining: 26695\nNote: This is not a full cipher-suite audit."
+      },
+      "sha256": "0b60e662ca9ec7c8f051e6111b7f299e27d3f9b94b7887b68bd688d14174457a"
+    },
+    {
+      "id": "tls-complete-nonstring-notafter",
+      "target": "https://example.test",
+      "cert": {
+        "notAfter": 1234567890
+      },
+      "protocol": "TLSv1.3",
+      "cipher": [
+        "TLS_AES_256_GCM_SHA384",
+        "TLSv1.3",
+        256
+      ],
+      "expected": {
+        "status": "COMPLETE",
+        "evidence": true,
+        "reason": null,
+        "coverage": "COMPLETE",
+        "rules": [],
+        "summary": "[VERIFIED TLS HANDSHAKE] example.test:443\nProtocol: TLSv1.3\nCipher: TLS_AES_256_GCM_SHA384\nCertificate subject: unknown\nCertificate issuer: unknown\nCertificate chain: verified against the system trust store\nCertificate expires: unknown\nDays remaining: unknown\nNote: This is not a full cipher-suite audit."
+      },
+      "sha256": "438bf0fa9158b56eb451bf96524892fffd331d677a03d5904d2b96cd112fe478"
+    },
+    {
+      "id": "tls-partial-unparseable-notafter",
+      "target": "https://example.test",
+      "cert": {
+        "notAfter": "not-a-date"
+      },
+      "protocol": "TLSv1.3",
+      "cipher": [
+        "TLS_AES_256_GCM_SHA384",
+        "TLSv1.3",
+        256
+      ],
+      "expected": {
+        "status": "PARTIAL",
+        "evidence": true,
+        "reason": null,
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[VERIFIED TLS HANDSHAKE] example.test:443\nProtocol: TLSv1.3\nCipher: TLS_AES_256_GCM_SHA384\nCertificate subject: unknown\nCertificate issuer: unknown\nCertificate chain: verified against the system trust store\nCertificate expires: unknown\nDays remaining: unknown\nCertificate notAfter value could not be parsed; expiry unknown.\nNote: This is not a full cipher-suite audit."
+      },
+      "sha256": "02cbee645b49335b53a7c30e4e9a2bd742003aac88b5743780c1ff20a43a7dad"
+    },
+    {
+      "id": "tls-failed-http-target",
+      "target": "http://example.test",
+      "expected": {
+        "status": "FAILED",
+        "evidence": false,
+        "reason": "error",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[!] TLS verification failed: TLS check requires an https:// target"
+      },
+      "sha256": "e9ef391424d974928a7e27478557ab8a655a9308f0ffa0d89e3f4fdbaa33d594"
+    },
+    {
+      "id": "tls-failed-connection-refused",
+      "target": "https://example.test",
+      "connect_error": {
+        "type": "OSError",
+        "message": "connection refused"
+      },
+      "expected": {
+        "status": "FAILED",
+        "evidence": false,
+        "reason": "error",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[!] TLS verification failed: connection refused"
+      },
+      "sha256": "7cd8b42c37fa68d83a896d5687502cc7aeb85d3a1558abfc59b9d370246c79f5"
+    },
+    {
+      "id": "tls-failed-self-signed",
+      "target": "https://example.test",
+      "wrap_socket_error": {
+        "type": "SSLCertVerificationError",
+        "message": "[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: self-signed certificate"
+      },
+      "expected": {
+        "status": "FAILED",
+        "evidence": false,
+        "reason": "error",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[!] TLS verification failed: untrusted or self-signed certificate: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: self-signed certificate"
+      },
+      "sha256": "aef3983ef10317442e72fdf4300f3a74f19e391fd1f0f75bf9f43d26ba0dc2db"
+    },
+    {
+      "id": "tls-failed-expired",
+      "target": "https://example.test",
+      "wrap_socket_error": {
+        "type": "SSLCertVerificationError",
+        "message": "[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: certificate has expired"
+      },
+      "expected": {
+        "status": "FAILED",
+        "evidence": false,
+        "reason": "error",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[!] TLS verification failed: certificate expired: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: certificate has expired"
+      },
+      "sha256": "65265427a86299d09f943365a8af19c152ac54e1fb3a7f4e4b0ff30089120b97"
+    },
+    {
+      "id": "tls-failed-hostname-mismatch",
+      "target": "https://127.0.0.1:8443",
+      "wrap_socket_error": {
+        "type": "SSLCertVerificationError",
+        "message": "[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: IP address mismatch, certificate is not valid for '127.0.0.1'."
+      },
+      "expected": {
+        "status": "FAILED",
+        "evidence": false,
+        "reason": "error",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[!] TLS verification failed: hostname mismatch: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: IP address mismatch, certificate is not valid for '127.0.0.1'."
+      },
+      "sha256": "d425aecfeaca14c12750b10278bd01dbaf732bbb14cbf67c5bb53981a62d0748"
+    },
+    {
+      "id": "tls-failed-verify-failed",
+      "target": "https://example.test",
+      "wrap_socket_error": {
+        "type": "SSLCertVerificationError",
+        "message": "[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed"
+      },
+      "expected": {
+        "status": "FAILED",
+        "evidence": false,
+        "reason": "error",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[!] TLS verification failed: certificate verification failed: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed"
+      },
+      "sha256": "8fcae2b34d7c7a90fc317de717274d6d82795fdf43db5b82e577de8eac42fd93"
+    },
+    {
+      "id": "tls-failed-handshake-timeout",
+      "target": "https://example.test",
+      "connect_error": {
+        "type": "TimeoutError",
+        "message": "timed out"
+      },
+      "expected": {
+        "status": "FAILED",
+        "evidence": false,
+        "reason": "error",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[!] TLS verification failed: handshake timeout: TLS handshake timed out twice (6s per attempt)"
+      },
+      "sha256": "65db8c6f7e1ba88c58994b11ee272645610155bad9e4136339b974f053fc989d"
+    },
+    {
+      "id": "tls-failed-unsupported-protocol",
+      "target": "https://example.test",
+      "wrap_socket_error": {
+        "type": "SSLError",
+        "message": "unsupported protocol"
+      },
+      "expected": {
+        "status": "FAILED",
+        "evidence": false,
+        "reason": "error",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[!] TLS verification failed: unsupported protocol"
+      },
+      "sha256": "69c865c697e3fac46da2c1009105234fb48c79ad9c490bcba25db45097a7392f"
+    }
+  ]
+}

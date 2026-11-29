@@ -194,13 +194,11 @@
       "stdout": "PORT     STATE  SERVICE VERSION\n53/udp   open   dns Unbound 2.5.14\nNmap done: 1 host scanned\n",
       "xml": "<html><body>not a nmap report</body></html>\n",
       "expected": {
-        "status": "COMPLETE",
+        "status": "PARTIAL",
         "evidence": true,
-        "reason": null,
-        "coverage": "COMPLETE",
-        "rules": [
-          "PENX-open-service"
-        ],
+        "reason": "parse_invalid",
+        "coverage": "PARTIAL",
+        "rules": [],
         "summary": "PORT     STATE  SERVICE VERSION\n53/udp   open   dns Unbound 2.5.14\nNmap done: 1 host scanned\n"
       },
       "sha256": "3f50427b85bee93d4229256e4b1d86b5fe318b6b199e875067216e2c19aabf19"

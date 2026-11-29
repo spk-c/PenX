@@ -67,6 +67,8 @@ class NativeAdapterCancellationContracts(unittest.TestCase):
                 with patch.object(tools, "web_endpoint", return_value="https://fixture.invalid"), \
                      patch.object(tools, "find_native", return_value="native.exe"), \
                      patch.object(tools, "nuclei_templates", return_value="templates"), \
+                     patch.object(tools, "verify_nuclei_template_manifest",
+                                 return_value=(True, "pinned and verified")), \
                      patch.object(tools, "_run_external", executor):
                     result = getattr(tools, "run_" + name)(
                         "fixture.invalid", cancel_event=token)

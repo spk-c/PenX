@@ -3,6 +3,7 @@ import contextlib
 import importlib.util
 import os
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from penx_app.application import preflight
@@ -27,7 +28,8 @@ def mocked_resolvers(*, nmap=True, npcap=True, ruby=True, perl=True,
                     whatweb_script=True, nikto_script=True,
                     whois=True, dns=True, requests=True,
                     binaries=(), version='v1.2.3', version_ok=True,
-                    os_name=None):
+                    os_name=None, nuclei_templates=True,
+                    nuclei_verified=True):
     """Patch every preflight resolver; `binaries` = names found on PATH."""
     lib_present = {'whois': whois, 'dns': dns, 'requests': requests}
     runtime_present = {'ruby': ruby, 'perl': perl}
@@ -76,6 +78,17 @@ def mocked_resolvers(*, nmap=True, npcap=True, ruby=True, perl=True,
         stack.enter_context(mock.patch.object(
             preflight._tools, 'tool_path',
             side_effect=lambda name: '/bin/' + name if name in binaries else None))
+        # Nuclei availability also depends on the pinned template set
+        # (PX-307); control that here instead of the real on-disk templates.
+        stack.enter_context(mock.patch.object(
+            preflight, 'nuclei_templates',
+            return_value=Path('/bin/nuclei-templates') if nuclei_templates
+            else None))
+        stack.enter_context(mock.patch.object(
+            preflight, 'verify_nuclei_template_manifest',
+            return_value=(nuclei_verified,
+                           'pinned and verified' if nuclei_verified
+                           else 'Nuclei template set was modified after pinning')))
         stack.enter_context(mock.patch.object(
             preflight, 'WHATWEB_SCRIPT', fake_whatweb))
         stack.enter_context(mock.patch.object(
@@ -222,6 +235,20 @@ class AvailabilityMatrixTests(unittest.TestCase):
             item = scanner_availability('7')
         self.assertFalse(item.available)
         self.assertEqual(item.missing, ('nuclei',))
+
+    def test_nuclei_unverified_templates_not_available(self):
+        with mocked_resolvers(binaries=('nuclei',), nuclei_verified=False):
+            item = scanner_availability('7')
+        self.assertFalse(item.available)
+        self.assertEqual(item.missing, ('nuclei-templates',))
+        self.assertIn('pinned', item.note)
+
+    def test_nuclei_missing_templates_not_available(self):
+        with mocked_resolvers(binaries=('nuclei',), nuclei_templates=False):
+            item = scanner_availability('7')
+        self.assertFalse(item.available)
+        self.assertEqual(item.missing, ('nuclei-templates',))
+        self.assertIn('not installed', item.note)
 
     def test_httpx_available(self):
         with mocked_resolvers(binaries=('httpx',)):

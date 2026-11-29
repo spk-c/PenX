@@ -1,0 +1,168 @@
+{
+  "schema": "penx-whatweb-corpus-v1",
+  "provenance": {
+    "kind": "hand-authored-synthetic",
+    "note": "Synthetic WhatWeb outcomes replayed through the real run_whatweb adapter; no live network I/O, no real WhatWeb binary, no subprocess. The native ruby path and the Python fallback are mocked (find_runtime, run_tool, requests.get); socket/subprocess/requests are guarded and asserted never called.",
+    "baseline": "PenX whatweb adapter, tools.run_whatweb"
+  },
+  "cases": [
+    {
+      "id": "whatweb-clean",
+      "target": "https://example.test",
+      "output": "WordPress 6.0\nPHP 8.1\n",
+      "find_native_return": "ruby",
+      "whatweb_installed": true,
+      "urls": null,
+      "response": null,
+      "expected": {
+        "status": "COMPLETE",
+        "evidence": true,
+        "reason": null,
+        "coverage": "COMPLETE",
+        "rules": [],
+        "summary": "WordPress 6.0\nPHP 8.1\n"
+      },
+      "sha256": "7616594a32bf5e957d7a1a7e28b626e1afcaf0c37ff1fd0993ecfdcdfc43fbbe"
+    },
+    {
+      "id": "whatweb-empty",
+      "target": "https://example.test",
+      "output": "",
+      "find_native_return": "ruby",
+      "whatweb_installed": true,
+      "urls": null,
+      "response": null,
+      "expected": {
+        "status": "COMPLETE",
+        "evidence": false,
+        "reason": null,
+        "coverage": "COMPLETE",
+        "rules": [],
+        "summary": ""
+      },
+      "sha256": "55d31aec5253c1329ef225e3df09011268017e81f574f819fa474129e87ae6d7"
+    },
+    {
+      "id": "whatweb-error-exit",
+      "target": "https://example.test",
+      "output": "[EXIT CODE 1]",
+      "find_native_return": "ruby",
+      "whatweb_installed": true,
+      "urls": null,
+      "response": null,
+      "expected": {
+        "status": "FAILED",
+        "evidence": false,
+        "reason": "error",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[EXIT CODE 1]"
+      },
+      "sha256": "4baab1a2bd0b34beaca8617fbc3b11c8331e6b0c19b590eff60761c6185f7466"
+    },
+    {
+      "id": "whatweb-error-err",
+      "target": "https://example.test",
+      "output": "[ERROR] scan aborted",
+      "find_native_return": "ruby",
+      "whatweb_installed": true,
+      "urls": null,
+      "response": null,
+      "expected": {
+        "status": "FAILED",
+        "evidence": false,
+        "reason": "error",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[ERROR] scan aborted"
+      },
+      "sha256": "f69e09675e01e4f4dfd866f3cc2ff1941c99fa8e507633a3523a630b836ff9df"
+    },
+    {
+      "id": "whatweb-error-traceback",
+      "target": "https://example.test",
+      "output": "Traceback (most recent call last):\n  File \"whatweb\", line 1\nException",
+      "find_native_return": "ruby",
+      "whatweb_installed": true,
+      "urls": null,
+      "response": null,
+      "expected": {
+        "status": "FAILED",
+        "evidence": false,
+        "reason": "error",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "Traceback (most recent call last):\n  File \"whatweb\", line 1\nException"
+      },
+      "sha256": "6ada4b7a6123a1c369a32381d042d8e3b9664af233c594c3ad077ff8d2a4af81"
+    },
+    {
+      "id": "whatweb-invalid-target",
+      "target": "example .test",
+      "output": null,
+      "find_native_return": "ruby",
+      "whatweb_installed": true,
+      "urls": null,
+      "response": null,
+      "expected": {
+        "status": "FAILED",
+        "evidence": false,
+        "reason": "error",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[!] Web technology fingerprint: Enter a valid IP address or domain (no whitespace/options)."
+      },
+      "sha256": "1d935140edba22efe41c5bbde23b90e3e62b75c3499ed81031c6a244b2247beb"
+    },
+    {
+      "id": "whatweb-python-fallback",
+      "target": "https://example.test",
+      "output": null,
+      "find_native_return": null,
+      "whatweb_installed": false,
+      "urls": [
+        "https://example.test"
+      ],
+      "response": {
+        "status_code": 200,
+        "url": "https://example.test",
+        "encoding": "utf-8",
+        "headers": {
+          "Server": "nginx"
+        },
+        "body": "<html><head></head></html>"
+      },
+      "expected": {
+        "status": "PARTIAL",
+        "evidence": true,
+        "reason": "partial",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[Python fingerprint fallback — limited; NOT an actual WhatWeb scan]\nhttps://example.test -> HTTP 200 (https://example.test)\nIndicators: Server=nginx"
+      },
+      "sha256": "e33b30e5b95a14e1f19a93c14674fa40406ccfac3ddf0ea29d72703c7faaa08c"
+    },
+    {
+      "id": "whatweb-fallback-connection-error",
+      "target": "https://example.test",
+      "output": null,
+      "find_native_return": null,
+      "whatweb_installed": false,
+      "urls": [
+        "https://example.test"
+      ],
+      "response": {
+        "error": "ConnectionError"
+      },
+      "expected": {
+        "status": "FAILED",
+        "evidence": false,
+        "reason": "error",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[Python fingerprint fallback — limited; NOT an actual WhatWeb scan]\nhttps://example.test: ConnectionError"
+      },
+      "sha256": "d0a06209c055dd6605fd9d05171dca6059969e7e4b9634c2bb6f53395829223f"
+    }
+  ]
+}
