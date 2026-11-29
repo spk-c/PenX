@@ -20,6 +20,7 @@ import time as time
 import shutil
 import subprocess as subprocess
 import tempfile
+import xml.etree.ElementTree as ET
 from urllib.parse import urlsplit
 
 import requests
@@ -199,17 +200,34 @@ def run_nmap(target: str, *, cancel_event=None) -> str:
         timeout = max(30, min(timeout, 900))
         outcome = _process_outcome(_run_external(args, timeout=timeout, cancel_event=cancel_event))
         report = str(outcome)
+        invalid_xml = False
         try:
-            if xml_file.is_file() and xml_file.stat().st_size <= 2_000_000:
-                xml = xml_file.read_text(encoding='utf-8', errors='replace')
-                if '<nmaprun' in xml and '</nmaprun>' in xml:
-                    report += '\n[NMAP STRUCTURED XML]\n' + xml
+            if xml_file.is_file():
+                with xml_file.open("rb") as handle:
+                    raw_xml = handle.read(2_000_001)
+                if len(raw_xml) > 2_000_000:
+                    invalid_xml = True
+                elif raw_xml.strip():
+                    try:
+                        xml = raw_xml.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
+                        # Nmap may emit an ordinary DOCTYPE; reject entity
+                        # declarations before parsing, and never resolve DTDs.
+                        if re.search(r"<!ENTITY\b", xml, re.IGNORECASE):
+                            raise ValueError("Unexpected XML entity declaration")
+                        if ET.fromstring(xml).tag != "nmaprun":
+                            raise ValueError("Unexpected Nmap XML root")
+                    except (UnicodeError, ValueError, ET.ParseError):
+                        invalid_xml = True
+                    else:
+                        report += '\n[NMAP STRUCTURED XML]\n' + xml
         except OSError:
-            pass
+            invalid_xml = True
+        status = "PARTIAL" if invalid_xml and outcome.status == "COMPLETE" else outcome.status
+        reason = "parse_invalid" if invalid_xml and outcome.status == "COMPLETE" else outcome.reason
         return ScannerOutput(
-            report, status=outcome.status, evidence=outcome.evidence,
+            report, status=status, evidence=outcome.evidence,
             exit_code=outcome.exit_code, diagnostics=outcome.diagnostics,
-            reason=outcome.reason,
+            reason=reason,
         )
 
 

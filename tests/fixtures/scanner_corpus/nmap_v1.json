@@ -1,0 +1,207 @@
+{
+  "schema": "penx-nmap-corpus-v1",
+  "provenance": {
+    "kind": "hand-authored-synthetic",
+    "note": "Synthetic Nmap raw outputs (port/service scan text plus structured XML) replayed through the native Nmap adapter; no live network I/O or external binary execution. Nmap open-service observations are inventory only, never auto-escalated into vulnerabilities.",
+    "baseline": "PenX nmap adapter, tools.run_nmap"
+  },
+  "cases": [
+    {
+      "id": "nmap-clean",
+      "target": "example.test",
+      "executable": "/usr/bin/nmap",
+      "stdout": "PORT     STATE  SERVICE VERSION\n22/tcp   open   ssh OpenSSH 9.2\n80/tcp   open   http Apache/2.4.57\nNmap done: 1 host scanned\n",
+      "xml": "<?xml version=\"1.0\"?>\n<!DOCTYPE nmaprun SYSTEM \"http://nmap.org/nmaprun.xsd\">\n<nmaprun scanner=\"nmap\" args=\"-sV -sC -T4 --open example.test\" started=\"1761800000\" started_string=\"Sun Oct 26 2025 08:00:00 UTC\" host_count=\"1\">\n<host>\n  <address addr=\"example.test\" addrtype=\"host\"/>\n  <port protocol=\"tcp\" port=\"22\" state=\"open\"><service name=\"ssh\" version=\"OpenSSH 9.2\"/></port>\n  <port protocol=\"tcp\" port=\"80\" state=\"open\"><service name=\"http\" version=\"Apache/2.4.57\"/></port>\n</host>\n</nmaprun>\n",
+      "expected": {
+        "status": "COMPLETE",
+        "evidence": true,
+        "reason": null,
+        "coverage": "COMPLETE",
+        "rules": [
+          "PENX-open-service",
+          "PENX-open-service"
+        ],
+        "summary": "PORT     STATE  SERVICE VERSION\n22/tcp   open   ssh OpenSSH 9.2\n80/tcp   open   http Apache/2.4.57\nNmap done: 1 host scanned\n\n[NMAP STRUCTURED XML]\n<?xml version=\"1.0\"?>\n<!DOCTYPE nmaprun SYSTEM \"http://nmap.org/nmaprun.xsd\">\n<nmaprun scanner=\"nmap\" args=\"-sV -sC -T4 --open example.test\" started=\"1761800000\" started_string=\"Sun Oct 26 2025 08:00:00 UTC\" host_count=\"1\">\n<host>\n  <address addr=\"example.test\" addrtype=\"host\"/>\n  <port protocol=\"tcp\" port=\"22\" state=\"open\"><service name=\"ssh\" version=\"OpenSSH 9.2\"/></port>\n  <port protocol=\"tcp\" port=\"80\" state=\"open\"><service name=\"http\" version=\"Apache/2.4.57\"/></port>\n</host>\n</nmaprun>\n"
+      },
+      "sha256": "11bcdce4c1ed43a963ebaf4626ca14ebeda07648933d298be4cb9a520444df39"
+    },
+    {
+      "id": "nmap-no-open-ports",
+      "target": "example.test",
+      "executable": "/usr/bin/nmap",
+      "stdout": "PORT     STATE  SERVICE VERSION\nNmap done: 1 host scanned\n",
+      "xml": "<?xml version=\"1.0\"?>\n<!DOCTYPE nmaprun SYSTEM \"http://nmap.org/nmaprun.xsd\">\n<nmaprun scanner=\"nmap\" args=\"-sV -sC -T4 --open example.test\" started=\"1761800000\" started_string=\"Sun Oct 26 2025 08:00:00 UTC\" host_count=\"1\">\n<host>\n  <address addr=\"example.test\" addrtype=\"host\"/>\n</host>\n</nmaprun>\n",
+      "expected": {
+        "status": "COMPLETE",
+        "evidence": true,
+        "reason": null,
+        "coverage": "COMPLETE",
+        "rules": [],
+        "summary": "PORT     STATE  SERVICE VERSION\nNmap done: 1 host scanned\n\n[NMAP STRUCTURED XML]\n<?xml version=\"1.0\"?>\n<!DOCTYPE nmaprun SYSTEM \"http://nmap.org/nmaprun.xsd\">\n<nmaprun scanner=\"nmap\" args=\"-sV -sC -T4 --open example.test\" started=\"1761800000\" started_string=\"Sun Oct 26 2025 08:00:00 UTC\" host_count=\"1\">\n<host>\n  <address addr=\"example.test\" addrtype=\"host\"/>\n</host>\n</nmaprun>\n"
+      },
+      "sha256": "e7e7e896a2f7b5d1947825028922d27ac3f044216a411ad608fb503b41ec9d00"
+    },
+    {
+      "id": "nmap-empty-output",
+      "target": "example.test",
+      "executable": "/usr/bin/nmap",
+      "stdout": "",
+      "xml": "",
+      "expected": {
+        "status": "COMPLETE",
+        "evidence": false,
+        "reason": null,
+        "coverage": "COMPLETE",
+        "rules": [],
+        "summary": ""
+      },
+      "sha256": "cdc0b083016776c6c57eb3b695d15e46400d76e5de31c910a21001c3e8033e55"
+    },
+    {
+      "id": "nmap-missing-dependency",
+      "target": "example.test",
+      "executable": null,
+      "stdout": "",
+      "xml": "",
+      "expected": {
+        "status": "FAILED",
+        "evidence": false,
+        "reason": "missing_dependency",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[!] Nmap is not installed. On Windows install Nmap from https://nmap.org/download.html and restart this program. Or set PENX_NMAP_PATH."
+      },
+      "sha256": "c64ac61d28e658fc7ad86dbb0a905f76f14b871d2ff1c7cfa71a7e4e9453c3c6"
+    },
+    {
+      "id": "nmap-error-exit",
+      "target": "example.test",
+      "executable": "/usr/bin/nmap",
+      "stdout": "[EXIT CODE 1]\nnmap: scan failed\n",
+      "xml": "",
+      "expected": {
+        "status": "FAILED",
+        "evidence": false,
+        "reason": "error",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[EXIT CODE 1]\nnmap: scan failed\n"
+      },
+      "sha256": "6eba13e4d1ce06d45c3d66d9d9fddbba77f4aaf9651b9f88218bc8471b9d37f1"
+    },
+    {
+      "id": "nmap-error-err",
+      "target": "example.test",
+      "executable": "/usr/bin/nmap",
+      "stdout": "[ERROR] nmap: unknown option\n",
+      "xml": "",
+      "expected": {
+        "status": "FAILED",
+        "evidence": false,
+        "reason": "error",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[ERROR] nmap: unknown option\n"
+      },
+      "sha256": "6e23993716046a8627f723f54461129404d9c9923560578f1e652143d777ca6a"
+    },
+    {
+      "id": "nmap-traceback",
+      "target": "example.test",
+      "executable": "/usr/bin/nmap",
+      "stdout": "Traceback (most recent call last):\n  File \"nmap.py\", line 1, in <module>\n  RuntimeError: boom\n",
+      "xml": "",
+      "expected": {
+        "status": "FAILED",
+        "evidence": false,
+        "reason": "error",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "Traceback (most recent call last):\n  File \"nmap.py\", line 1, in <module>\n  RuntimeError: boom\n"
+      },
+      "sha256": "ba3a9332d18c6ac24021a7f04e0ccb066f8667cbc0df15ff110601ffd1586487"
+    },
+    {
+      "id": "nmap-timeout",
+      "target": "example.test",
+      "executable": "/usr/bin/nmap",
+      "stdout": "[!] Timed out after 180 seconds\n",
+      "xml": "",
+      "expected": {
+        "status": "PARTIAL",
+        "evidence": false,
+        "reason": "timeout",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[!] Timed out after 180 seconds\n"
+      },
+      "sha256": "ff3a76fc0550567fe1227cf8e48756fbe1f06703200e61784f444587467700a0"
+    },
+    {
+      "id": "nmap-invalid-target",
+      "target": "example .test",
+      "executable": null,
+      "stdout": "",
+      "xml": "",
+      "expected": {
+        "status": "FAILED",
+        "evidence": false,
+        "reason": "error",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[!] Nmap: Enter a valid IP address or domain (no whitespace/options)."
+      },
+      "sha256": "cf5899aeed4b9590b3da12a149a8b99c6a25d751d0720eaf4fae1a6d2bdd8515"
+    },
+    {
+      "id": "nmap-open-udp",
+      "target": "example.test",
+      "executable": "/usr/bin/nmap",
+      "stdout": "PORT     STATE  SERVICE VERSION\n53/udp   open   dns Unbound 2.5.14\nNmap done: 1 host scanned\n",
+      "xml": "<?xml version=\"1.0\"?>\n<!DOCTYPE nmaprun SYSTEM \"http://nmap.org/nmaprun.xsd\">\n<nmaprun scanner=\"nmap\" args=\"-sV -sC -T4 --open example.test\" started=\"1761800000\" started_string=\"Sun Oct 26 2025 08:00:00 UTC\" host_count=\"1\">\n<host>\n  <address addr=\"example.test\" addrtype=\"host\"/>\n  <port protocol=\"udp\" port=\"53\" state=\"open\"><service name=\"dns\" version=\"Unbound 2.5.14\"/></port>\n</host>\n</nmaprun>\n",
+      "expected": {
+        "status": "COMPLETE",
+        "evidence": true,
+        "reason": null,
+        "coverage": "COMPLETE",
+        "rules": [
+          "PENX-open-service"
+        ],
+        "summary": "PORT     STATE  SERVICE VERSION\n53/udp   open   dns Unbound 2.5.14\nNmap done: 1 host scanned\n\n[NMAP STRUCTURED XML]\n<?xml version=\"1.0\"?>\n<!DOCTYPE nmaprun SYSTEM \"http://nmap.org/nmaprun.xsd\">\n<nmaprun scanner=\"nmap\" args=\"-sV -sC -T4 --open example.test\" started=\"1761800000\" started_string=\"Sun Oct 26 2025 08:00:00 UTC\" host_count=\"1\">\n<host>\n  <address addr=\"example.test\" addrtype=\"host\"/>\n  <port protocol=\"udp\" port=\"53\" state=\"open\"><service name=\"dns\" version=\"Unbound 2.5.14\"/></port>\n</host>\n</nmaprun>\n"
+      },
+      "sha256": "e163a59ffdfa461955dfb42996ee31f77cb4ec333455dcc8939747c7a080b164"
+    },
+    {
+      "id": "nmap-xml-without-stdout",
+      "target": "example.test",
+      "executable": "/usr/bin/nmap",
+      "stdout": "",
+      "xml": "<?xml version=\"1.0\"?>\n<!DOCTYPE nmaprun SYSTEM \"http://nmap.org/nmaprun.xsd\">\n<nmaprun scanner=\"nmap\" args=\"-sV -sC -T4 --open example.test\" started=\"1761800000\" started_string=\"Sun Oct 26 2025 08:00:00 UTC\" host_count=\"1\">\n<host>\n  <address addr=\"example.test\" addrtype=\"host\"/>\n  <port protocol=\"tcp\" port=\"22\" state=\"open\"><service name=\"ssh\" version=\"OpenSSH 9.2\"/></port>\n  <port protocol=\"tcp\" port=\"80\" state=\"open\"><service name=\"http\" version=\"Apache/2.4.57\"/></port>\n</host>\n</nmaprun>\n",
+      "expected": {
+        "status": "COMPLETE",
+        "evidence": false,
+        "reason": null,
+        "coverage": "COMPLETE",
+        "rules": [],
+        "summary": "\n[NMAP STRUCTURED XML]\n<?xml version=\"1.0\"?>\n<!DOCTYPE nmaprun SYSTEM \"http://nmap.org/nmaprun.xsd\">\n<nmaprun scanner=\"nmap\" args=\"-sV -sC -T4 --open example.test\" started=\"1761800000\" started_string=\"Sun Oct 26 2025 08:00:00 UTC\" host_count=\"1\">\n<host>\n  <address addr=\"example.test\" addrtype=\"host\"/>\n  <port protocol=\"tcp\" port=\"22\" state=\"open\"><service name=\"ssh\" version=\"OpenSSH 9.2\"/></port>\n  <port protocol=\"tcp\" port=\"80\" state=\"open\"><service name=\"http\" version=\"Apache/2.4.57\"/></port>\n</host>\n</nmaprun>\n"
+      },
+      "sha256": "35df92b5875c8ef3d90fc2aebbe2e8fd6406352022cf3e01fd707e637ca5f91b"
+    },
+    {
+      "id": "nmap-xml-malformed",
+      "target": "example.test",
+      "executable": "/usr/bin/nmap",
+      "stdout": "PORT     STATE  SERVICE VERSION\n53/udp   open   dns Unbound 2.5.14\nNmap done: 1 host scanned\n",
+      "xml": "<html><body>not a nmap report</body></html>\n",
+      "expected": {
+        "status": "PARTIAL",
+        "evidence": true,
+        "reason": "parse_invalid",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "PORT     STATE  SERVICE VERSION\n53/udp   open   dns Unbound 2.5.14\nNmap done: 1 host scanned\n"
+      },
+      "sha256": "3f50427b85bee93d4229256e4b1d86b5fe318b6b199e875067216e2c19aabf19"
+    }
+  ]
+}
