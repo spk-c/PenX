@@ -1,4 +1,4 @@
-"""PX-003: Nmap golden corpus (test-only).
+"""PX-003: Nmap golden corpus and XML validation regressions.
 
 Synthetic Nmap raw outputs (port/service scan text plus structured XML) are
 replayed through the native Nmap adapter (`tools.run_nmap`) and the full
@@ -60,13 +60,43 @@ class NmapCorpusTests(unittest.TestCase):
             # structured XML to -oX, and return the raw output without a process.
             for i, arg in enumerate(command):
                 if arg == '-oX' and i + 1 < len(command):
-                    Path(command[i + 1]).write_text(xml, encoding="utf-8")
+                    Path(command[i + 1]).write_bytes(xml if isinstance(xml, bytes)
+                                                     else xml.encode("utf-8"))
                     break
             return raw
 
         with patch.object(tools, "_run_external", side_effect=fake_run_external), \
              patch.object(tools, "_executable", return_value=executable):
             return tools.run_nmap(case["target"])
+
+    def test_xml_newlines_are_platform_independent(self):
+        raw = "PORT STATE SERVICE\n22/tcp open ssh\n"
+        xml = '<nmaprun>\n<host/>\n</nmaprun>\n'
+        for separator in ("\n", "\r\n", "\r"):
+            with self.subTest(separator=repr(separator)):
+                result = self.replay({"target": "example.test", "stdout": raw,
+                                      "executable": "/usr/bin/nmap",
+                                      "xml": xml.replace("\n", separator)})
+                self.assertEqual(result.status, "COMPLETE")
+                self.assertEqual(str(result), raw + "\n[NMAP STRUCTURED XML]\n" + xml)
+
+    def test_invalid_xml_is_partial_and_not_appended(self):
+        raw = "PORT STATE SERVICE\n22/tcp open ssh\n"
+        invalid = {
+            "oversized": b"<nmaprun>" + b" " * 2_000_000 + b"</nmaprun>",
+            "entity": b'<!DOCTYPE nmaprun [<!ENTITY demo "synthetic">]><nmaprun>&demo;</nmaprun>',
+            "invalid-utf8": b"<nmaprun>\xff</nmaprun>",
+            "truncated": b"<nmaprun><host>",
+            "wrong-root": b"<other><nmaprun/></other>",
+        }
+        for name, xml in invalid.items():
+            with self.subTest(name=name):
+                result = self.replay({"target": "example.test", "stdout": raw,
+                                      "executable": "/usr/bin/nmap", "xml": xml})
+                self.assertEqual(result.status, "PARTIAL")
+                self.assertEqual(result.reason, "parse_invalid")
+                self.assertTrue(result.evidence)
+                self.assertEqual(str(result), raw)
 
     def test_fixture_provenance_and_unique_ids(self):
         self.assertEqual(self.corpus["schema"], "penx-nmap-corpus-v1")
