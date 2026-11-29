@@ -23,6 +23,7 @@ USAGE = ('[--help | --version | --check | --setup-status | --setup | '
            'history list --sqlite-db FILE [--limit N] [--before-id ID] [--target EXACT] [--show-target] | '
            'sbom <inspect|compare-osv> --file PATH [--osv-file LOCAL.json] | '
            'config lint --file PATH | '
+           'nuclei <pin|verify> <DIRECTORY> [--version VERSION] | '
            'project <create|add|list|check|preview> | '
            'backup <create|verify|preview|restore|mariadb-create|mariadb-verify|mariadb-verify-pinned|mariadb-preview|mariadb-dump-inspect|mariadb-restore-plan|mariadb-restore-preflight|mariadb-restore-audit> ...]')
 
@@ -126,6 +127,9 @@ def main() -> int:
         if command == 'config':
             from penx_app.application.local_config_cli import main as config_main
             return config_main(args[1:])
+        if command == 'nuclei':
+            from penx_app.application.nuclei_template_policy import main as nuclei_main
+            return nuclei_main(args[1:])
         if command == 'project':
             from penx_app.application.project_service import main as project_main
             return project_main(args[1:])
