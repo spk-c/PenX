@@ -80,7 +80,7 @@ class NucleiTemplateHashTests(unittest.TestCase):
                     for p in native._iter_template_files(location)]
             self.assertEqual(rels, ["a.yaml", "sub/b.yaml"])
 
-    def test_hash_skips_symlinks(self):
+    def test_hash_rejects_symlinks(self):
         with tempfile.TemporaryDirectory() as folder:
             location = Path(folder) / "templates"
             _make_set(location, [("a.yaml", "id: a\n")])
@@ -90,9 +90,36 @@ class NucleiTemplateHashTests(unittest.TestCase):
                 (location / "link.yaml").symlink_to(target)
             except (OSError, NotImplementedError):
                 self.skipTest("Symlinks not supported")
-            files = [p.relative_to(location).as_posix()
-                     for p in native._iter_template_files(location)]
-            self.assertEqual(files, ["a.yaml"])
+            with self.assertRaises(ValueError):
+                native.compute_nuclei_template_hash(location)
+
+    def test_directory_link_and_root_link_are_rejected(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            location = root / "templates"
+            _make_set(location)
+            outside = root / "outside"
+            _make_set(outside)
+            try:
+                (location / "linked-dir").symlink_to(outside, target_is_directory=True)
+                (root / "linked-root").symlink_to(location, target_is_directory=True)
+            except (OSError, NotImplementedError):
+                self.skipTest("Directory symlinks not supported")
+            for path in (location, root / "linked-root"):
+                with self.subTest(path=path), self.assertRaises(ValueError):
+                    native.compute_nuclei_template_hash(path)
+
+    def test_link_added_after_pinning_is_rejected(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            location = root / "templates"
+            _make_set(location)
+            native.pin_nuclei_templates(location)
+            try:
+                (location / "linked.yaml").symlink_to(root / "missing.yaml")
+            except (OSError, NotImplementedError):
+                self.skipTest("Symlinks not supported")
+            self.assertFalse(native.verify_nuclei_template_manifest(location)[0])
 
     def test_hash_rejects_non_directory(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -147,6 +174,35 @@ class NucleiManifestPinTests(unittest.TestCase):
             self.assertEqual(manifest["template_count"], 1)
             self.assertNotIn("version", manifest)
             self.assertTrue((location / native.NUCLEI_MANIFEST_NAME).is_file())
+
+    def test_failed_atomic_publication_preserves_previous_manifest(self):
+        with tempfile.TemporaryDirectory() as folder:
+            location = Path(folder) / "templates"
+            _make_set(location)
+            native.pin_nuclei_templates(location)
+            path = location / native.NUCLEI_MANIFEST_NAME
+            before = path.read_bytes()
+            with patch.object(native.os, "replace", side_effect=OSError("test failure")):
+                with self.assertRaises(OSError):
+                    native.pin_nuclei_templates(location, version="new")
+            self.assertEqual(path.read_bytes(), before)
+            self.assertEqual(list(location.glob(".penx-pin-*.tmp")), [])
+
+    def test_manifest_symlink_cannot_overwrite_external_file(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            location = root / "templates"
+            _make_set(location)
+            outside = root / "outside.json"
+            outside.write_text("unchanged", encoding="utf-8")
+            try:
+                (location / native.NUCLEI_MANIFEST_NAME).symlink_to(outside)
+            except (OSError, NotImplementedError):
+                self.skipTest("Symlinks not supported")
+            with self.assertRaises(ValueError):
+                native.pin_nuclei_templates(location)
+            self.assertIsNone(native.read_nuclei_manifest(location))
+            self.assertEqual(outside.read_text(encoding="utf-8"), "unchanged")
 
     def test_pin_with_version(self):
         with tempfile.TemporaryDirectory() as folder:
