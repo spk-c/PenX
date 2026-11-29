@@ -1,0 +1,205 @@
+{
+  "schema": "penx-httpx-corpus-v1",
+  "provenance": {
+    "kind": "hand-authored-synthetic",
+    "note": "Synthetic HTTPx raw outputs (JSONL endpoint results) replayed through the native HTTPx adapter; no live network I/O or external binary execution. HTTPx is reconnaissance only: it yields an endpoint inventory, never findings.",
+    "baseline": "PenX httpx adapter, tools.run_httpx"
+  },
+  "cases": [
+    {
+      "id": "httpx-clean",
+      "target": "https://example.test",
+      "executable": "/usr/bin/httpx",
+      "raw": "{\"url\": \"https://example.test\", \"status_code\": 200, \"webserver\": \"nginx/1.25.3\", \"title\": \"Example\", \"tech\": [\"nginx\", \"php\"]}\n",
+      "expected": {
+        "status": "COMPLETE",
+        "evidence": true,
+        "reason": null,
+        "coverage": "COMPLETE",
+        "rules": [],
+        "summary": "HTTP 200 | https://example.test | nginx/1.25.3 | Example | technologies: nginx, php"
+      },
+      "sha256": "bcb8f0dec5847cb3d2a840f10a30f6a93d358bc1bc4d127f42d57449d00d0884"
+    },
+    {
+      "id": "httpx-no-output",
+      "target": "https://example.test",
+      "executable": "/usr/bin/httpx",
+      "raw": "[!] Tool returned no output.\n",
+      "expected": {
+        "status": "FAILED",
+        "evidence": false,
+        "reason": "error",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "httpx returned no reachable HTTP endpoint or parseable JSON result."
+      },
+      "sha256": "44d989d1f67feb9351afaa57040d0d52fef2c1bec4a1fb0e3b9283f186609e10"
+    },
+    {
+      "id": "httpx-missing-dependency",
+      "target": "https://example.test",
+      "executable": null,
+      "raw": "",
+      "expected": {
+        "status": "FAILED",
+        "evidence": false,
+        "reason": "missing_dependency",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[!] httpx not installed. Download its official Windows release and configure PENX_HTTPX_PATH or add the EXE to PATH. No scan was run."
+      },
+      "sha256": "c1346697a41eea3d98e5919528280f3246dc140b569902974f72616ca52e4239"
+    },
+    {
+      "id": "httpx-wrong-cli",
+      "target": "https://example.test",
+      "executable": "/usr/bin/httpx",
+      "raw": "pip install 'httpx[cli]'\n",
+      "expected": {
+        "status": "FAILED",
+        "evidence": false,
+        "reason": "missing_dependency",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[!] Wrong httpx CLI detected (Python HTTPX). Install ProjectDiscovery httpx through PenX.exe --setup-native or set PENX_HTTPX_PATH to its executable."
+      },
+      "sha256": "71a5908e0cb40f2147a2a0c0ea3d9ad7101f23b34a42b4245092a3c0be1936da"
+    },
+    {
+      "id": "httpx-error",
+      "target": "https://example.test",
+      "executable": "/usr/bin/httpx",
+      "raw": "[!] Error: connection refused\n",
+      "expected": {
+        "status": "FAILED",
+        "evidence": false,
+        "reason": "error",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[!] httpx did not complete (FAILED); raw scanner diagnostics omitted because they may contain secrets."
+      },
+      "sha256": "7b6fa379e22d03c2a4d04f5e70f550fc6377fc6716791be9f43eef11ff9d95ba"
+    },
+    {
+      "id": "httpx-timeout",
+      "target": "https://example.test",
+      "executable": "/usr/bin/httpx",
+      "raw": "[!] Timed out after 45 seconds\n",
+      "expected": {
+        "status": "PARTIAL",
+        "evidence": false,
+        "reason": "timeout",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[!] httpx did not complete (PARTIAL); raw scanner diagnostics omitted because they may contain secrets."
+      },
+      "sha256": "fae67e31b5b88475cb22fd76779435c35070a4873229856960eb9fa6f11f5379"
+    },
+    {
+      "id": "httpx-traceback",
+      "target": "https://example.test",
+      "executable": "/usr/bin/httpx",
+      "raw": "Traceback (most recent call last):\n  File \"httpx.py\", line 1, in <module>\n  ConnectionError: no host\n",
+      "expected": {
+        "status": "FAILED",
+        "evidence": false,
+        "reason": "error",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[!] httpx did not complete (FAILED); raw scanner diagnostics omitted because they may contain secrets."
+      },
+      "sha256": "b5bf2e425bc81ba49d38c5a7b130af5f11a97a9a54dbf8bd205cfa955892441b"
+    },
+    {
+      "id": "httpx-malformed",
+      "target": "https://example.test",
+      "executable": "/usr/bin/httpx",
+      "raw": "not a json line\n",
+      "expected": {
+        "status": "FAILED",
+        "evidence": false,
+        "reason": "parse_invalid",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[!] httpx emitted no parseable JSONL result; unstructured tool output omitted (may include confidential URLs)."
+      },
+      "sha256": "97b2fa415a6eb431e5cccbec3ffb555a6fa73b246b9aee05769114b7259cca6c"
+    },
+    {
+      "id": "httpx-wrong-origin",
+      "target": "https://example.test",
+      "executable": "/usr/bin/httpx",
+      "raw": "{\"url\": \"https://other.com\", \"status_code\": 200, \"webserver\": \"nginx\", \"title\": \"Other\", \"tech\": []}\n",
+      "expected": {
+        "status": "FAILED",
+        "evidence": false,
+        "reason": "parse_invalid",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[!] httpx emitted no parseable JSONL result; unstructured tool output omitted (may include confidential URLs)."
+      },
+      "sha256": "1e9e83cd72ecd65ffac562c63d7a8ff0d5f4aaa442a082f382aeaf26ef765db7"
+    },
+    {
+      "id": "httpx-invalid-target",
+      "target": "https://example.test/foo",
+      "executable": null,
+      "raw": "",
+      "expected": {
+        "status": "FAILED",
+        "evidence": false,
+        "reason": "error",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[!] httpx: Use a web origin, without a custom path, for this scan"
+      },
+      "sha256": "10b8d58378c2858571d8abe88a54d29bbbb83fce1b1f64463bfd02cb22f18a21"
+    },
+    {
+      "id": "httpx-credentials-redacted",
+      "target": "https://example.test",
+      "executable": "/usr/bin/httpx",
+      "raw": "{\"url\": \"https://user:pass@example.test\", \"status_code\": 200, \"webserver\": \"nginx\", \"title\": \"Example\", \"tech\": []}\n",
+      "expected": {
+        "status": "FAILED",
+        "evidence": false,
+        "reason": "parse_invalid",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[!] httpx emitted no parseable JSONL result; unstructured tool output omitted (may include confidential URLs)."
+      },
+      "sha256": "48cf5d8d5d62bcf1439905b936944667173a86ac44e7550ae620fab60386b85f"
+    },
+    {
+      "id": "httpx-mixed",
+      "target": "https://example.test",
+      "executable": "/usr/bin/httpx",
+      "raw": "{\"url\": \"https://example.test\", \"status_code\": 200, \"webserver\": \"nginx/1.25.3\", \"title\": \"Example\", \"tech\": [\"nginx\", \"php\"]}\n{\"url\": \"https://other.com\", \"status_code\": 200, \"webserver\": \"nginx\", \"title\": \"Other\", \"tech\": []}\n",
+      "expected": {
+        "status": "PARTIAL",
+        "evidence": true,
+        "reason": "parse_invalid",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "HTTP 200 | https://example.test | nginx/1.25.3 | Example | technologies: nginx, php"
+      },
+      "sha256": "10b4a1fd9c70971b2a80c38a0163c1679b27d094b24dbf776cc5bad3f92e668f"
+    },
+    {
+      "id": "httpx-truncated",
+      "target": "https://example.test",
+      "executable": "/usr/bin/httpx",
+      "raw": "{\"url\": \"https://example.test\", \"status_code\": 200, \"webserver\": \"nginx/1.25.3\", \"title\": \"Example\", \"tech\": [\"nginx\"]}\n{\"url\": \"https://example.test\", \"status_code\": 200, \"webserver\": \"nginx/1.25.3\", \"title\": \"Example\", \"tech\": [\"nginx\"]}\n{\"url\": \"https://example.test\", \"status_code\": 200, \"webserver\": \"nginx/1.25.3\", \"title\": \"Example\", \"tech\": [\"nginx\"]}\n{\"url\": \"https://example.test\", \"status_code\": 200, \"webserver\": \"nginx/1.25.3\", \"title\": \"Example\", \"tech\": [\"nginx\"]}\n{\"url\": \"https://example.test\", \"status_code\": 200, \"webserver\": \"nginx/1.25.3\", \"title\": \"Example\", \"tech\": [\"nginx\"]}\n{\"url\": \"https://example.test\", \"status_code\": 200, \"webserver\": \"nginx/1.25.3\", \"title\": \"Example\", \"tech\": [\"nginx\"]}\n{\"url\": \"https://example.test\", \"status_code\": 200, \"webserver\": \"nginx/1.25.3\", \"title\": \"Example\", \"tech\": [\"nginx\"]}\n{\"url\": \"https://example.test\", \"status_code\": 200, \"webserver\": \"nginx/1.25.3\", \"title\": \"Example\", \"tech\": [\"nginx\"]}\n{\"url\": \"https://example.test\", \"status_code\": 200, \"webserver\": \"nginx/1.25.3\", \"title\": \"Example\", \"tech\": [\"nginx\"]}\n{\"url\": \"https://example.test\", \"status_code\": 200, \"webserver\": \"nginx/1.25.3\", \"title\": \"Example\", \"tech\": [\"nginx\"]}\n{\"url\": \"https://example.test\", \"status_code\": 200, \"webserver\": \"nginx/1.25.3\", \"title\": \"Example\", \"tech\": [\"nginx\"]}\n{\"url\": \"https://example.test\", \"status_code\": 200, \"webserver\": \"nginx/1.25.3\", \"title\": \"Example\", \"tech\": [\"nginx\"]}\n{\"url\": \"https://example.test\", \"status_code\": 200, \"webserver\": \"nginx/1.25.3\", \"title\": \"Example\", \"tech\": [\"nginx\"]}\n{\"url\": \"https://example.test\", \"status_code\": 200, \"webserver\": \"nginx/1.25.3\", \"title\": \"Example\", \"tech\": [\"nginx\"]}\n{\"url\": \"https://example.test\", \"status_code\": 200, \"webserver\": \"nginx/1.25.3\", \"title\": \"Example\", \"tech\": [\"nginx\"]}\n{\"url\": \"https://example.test\", \"status_code\": 200, \"webserver\": \"nginx/1.25.3\", \"title\": \"Example\", \"tech\": [\"nginx\"]}\n{\"url\": \"https://example.test\", \"status_code\": 200, \"webserver\": \"nginx/1.25.3\", \"title\": \"Example\", \"tech\": [\"nginx\"]}\n{\"url\": \"https://example.test\", \"status_code\": 200, \"webserver\": \"nginx/1.25.3\", \"title\": \"Example\", \"tech\": [\"nginx\"]}\n{\"url\": \"https://example.test\", \"status_code\": 200, \"webserver\": \"nginx/1.25.3\", \"title\": \"Example\", \"tech\": [\"nginx\"]}\n{\"url\": \"https://example.test\", \"status_code\": 200, \"webserver\": \"nginx/1.25.3\", \"title\": \"Example\", \"tech\": [\"nginx\"]}\n{\"url\": \"https://example.test\", \"status_code\": 200, \"webserver\": \"nginx/1.25.3\", \"title\": \"Example\", \"tech\": [\"nginx\"]}\n{\"url\": \"https://example.test\", \"status_code\": 200, \"webserver\": \"nginx/1.25.3\", \"title\": \"Example\", \"tech\": [\"nginx\"]}\n{\"url\": \"https://example.test\", \"status_code\": 200, \"webserver\": \"nginx/1.25.3\", \"title\": \"Example\", \"tech\": [\"nginx\"]}\n{\"url\": \"https://example.test\", \"status_code\": 200, \"webserver\": \"nginx/1.25.3\", \"title\": \"Example\", \"tech\": [\"nginx\"]}\n{\"url\": \"https://example.test\", \"status_code\": 200, \"webserver\": \"nginx/1.25.3\", \"title\": \"Example\", \"tech\": [\"nginx\"]}\n{\"url\": \"https://example.test\", \"status_code\": 200, \"webserver\": \"nginx/1.25.3\", \"title\": \"Example\", \"tech\": [\"nginx\"]}\n{\"url\": \"https://example.test\", \"status_code\": 200, \"webserver\": \"nginx/1.25.3\", \"title\": \"Example\", \"tech\": [\"nginx\"]}\n{\"url\": \"https://example.test\", \"status_code\": 200, \"webserver\": \"nginx/1.25.3\", \"title\": \"Example\", \"tech\": [\"nginx\"]}\n{\"url\": \"https://example.test\", \"status_code\": 200, \"webserver\": \"nginx/1.25.3\", \"title\": \"Example\", \"tech\": [\"nginx\"]}\n{\"url\": \"https://example.test\", \"status_code\": 200, \"webserver\": \"nginx/1.25.3\", \"title\": \"Example\", \"tech\": [\"nginx\"]}\n{\"url\": \"https://example.test\", \"status_code\": 200, \"webserver\": \"nginx/1.25.3\", \"title\": \"Example\", \"tech\": [\"nginx\"]}\n{\"url\": \"https://example.test\", \"status_code\": 200, \"webserver\": \"nginx/1.25.3\", \"title\": \"Example\", \"tech\": [\"nginx\"]}\n{\"url\": \"https://example.test\", \"status_code\": 200, \"webserver\": \"nginx/1.25.3\", \"title\": \"Example\", \"tech\": [\"nginx\"]}\n{\"url\": \"https://example.test\", \"status_code\": 200, \"webserver\": \"nginx/1.25.3\", \"title\": \"Example\", \"tech\": [\"nginx\"]}\n{\"url\": \"https://example.test\", \"status_code\": 200, \"webserver\": \"nginx/1.25.3\", \"title\": \"Example\", \"tech\": [\"nginx\"]}\n{\"url\": \"https://example.test\", \"status_code\": 200, \"webserver\": \"nginx/1.25.3\", \"title\": \"Example\", \"tech\": [\"nginx\"]}\n{\"url\": \"https://example.test\", \"status_code\": 200, \"webserver\": \"nginx/1.25.3\", \"title\": \"Example\", \"tech\": [\"nginx\"]}\n{\"url\": \"https://example.test\", \"status_code\": 200, \"webserver\": \"nginx/1.25.3\", \"title\": \"Example\", \"tech\": [\"nginx\"]}\n{\"url\": \"https://example.test\", \"status_code\": 200, \"webserver\": \"nginx/1.25.3\", \"title\": \"Example\", \"tech\": [\"nginx\"]}\n{\"url\": \"https://example.test\", \"status_code\": 200, \"webserver\": \"nginx/1.25.3\", \"title\": \"Example\", \"tech\": [\"nginx\"]}\n{\"url\": \"https://example.test\", \"status_code\": 200, \"webserver\": \"nginx/1.25.3\", \"title\": \"Example\", \"tech\": [\"nginx\"]}\n{\"url\": \"https://example.test\", \"status_code\": 200, \"webserver\": \"nginx/1.25.3\", \"title\": \"Example\", \"tech\": [\"nginx\"]}\n{\"url\": \"https://example.test\", \"status_code\": 200, \"webserver\": \"nginx/1.25.3\", \"title\": \"Example\", \"tech\": [\"nginx\"]}\n{\"url\": \"https://example.test\", \"status_code\": 200, \"webserver\": \"nginx/1.25.3\", \"title\": \"Example\", \"tech\": [\"nginx\"]}\n{\"url\": \"https://example.test\", \"status_code\": 200, \"webserver\": \"nginx/1.25.3\", \"title\": \"Example\", \"tech\": [\"nginx\"]}\n{\"url\": \"https://example.test\", \"status_code\": 200, \"webserver\": \"nginx/1.25.3\", \"title\": \"Example\", \"tech\": [\"nginx\"]}\n{\"url\": \"https://example.test\", \"status_code\": 200, \"webserver\": \"nginx/1.25.3\", \"title\": \"Example\", \"tech\": [\"nginx\"]}\n{\"url\": \"https://example.test\", \"status_code\": 200, \"webserver\": \"nginx/1.25.3\", \"title\": \"Example\", \"tech\": [\"nginx\"]}\n{\"url\": \"https://example.test\", \"status_code\": 200, \"webserver\": \"nginx/1.25.3\", \"title\": \"Example\", \"tech\": [\"nginx\"]}\n{\"url\": \"https://example.test\", \"status_code\": 200, \"webserver\": \"nginx/1.25.3\", \"title\": \"Example\", \"tech\": [\"nginx\"]}\n{\"url\": \"https://example.test\", \"status_code\": 200, \"webserver\": \"nginx/1.25.3\", \"title\": \"Example\", \"tech\": [\"nginx\"]}\n{\"url\": \"https://example.test\", \"status_code\": 200, \"webserver\": \"nginx/1.25.3\", \"title\": \"Example\", \"tech\": [\"nginx\"]}\n{\"url\": \"https://example.test\", \"status_code\": 200, \"webserver\": \"nginx/1.25.3\", \"title\": \"Example\", \"tech\": [\"nginx\"]}\n{\"url\": \"https://example.test\", \"status_code\": 200, \"webserver\": \"nginx/1.25.3\", \"title\": \"Example\", \"tech\": [\"nginx\"]}\n{\"url\": \"https://example.test\", \"status_code\": 200, \"webserver\": \"nginx/1.25.3\", \"title\": \"Example\", \"tech\": [\"nginx\"]}\n{\"url\": \"https://example.test\", \"status_code\": 200, \"webserver\": \"nginx/1.25.3\", \"title\": \"Example\", \"tech\": [\"nginx\"]}\n{\"url\": \"https://example.test\", \"status_code\": 200, \"webserver\": \"nginx/1.25.3\", \"title\": \"Example\", \"tech\": [\"nginx\"]}\n{\"url\": \"https://example.test\", \"status_code\": 200, \"webserver\": \"nginx/1.25.3\", \"title\": \"Example\", \"tech\": [\"nginx\"]}\n{\"url\": \"https://example.test\", \"status_code\": 200, \"webserver\": \"nginx/1.25.3\", \"title\": \"Example\", \"tech\": [\"nginx\"]}\n{\"url\": \"https://example.test\", \"status_code\": 200, \"webserver\": \"nginx/1.25.3\", \"title\": \"Example\", \"tech\": [\"nginx\"]}\n{\"url\": \"https://example.test\", \"status_code\": 200, \"webserver\": \"nginx/1.25.3\", \"title\": \"Example\", \"tech\": [\"nginx\"]}\n",
+      "expected": {
+        "status": "PARTIAL",
+        "evidence": true,
+        "reason": "truncated",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "HTTP 200 | https://example.test | nginx/1.25.3 | Example | technologies: nginx\nHTTP 200 | https://example.test | nginx/1.25.3 | Example | technologies: nginx\nHTTP 200 | https://example.test | nginx/1.25.3 | Example | technologies: nginx\nHTTP 200 | https://example.test | nginx/1.25.3 | Example | technologies: nginx\nHTTP 200 | https://example.test | nginx/1.25.3 | Example | technologies: nginx\nHTTP 200 | https://example.test | nginx/1.25.3 | Example | technologies: nginx\nHTTP 200 | https://example.test | nginx/1.25.3 | Example | technologies: nginx\nHTTP 200 | https://example.test | nginx/1.25.3 | Example | technologies: nginx\nHTTP 200 | https://example.test | nginx/1.25.3 | Example | technologies: nginx\nHTTP 200 | https://example.test | nginx/1.25.3 | Example | technologies: nginx\nHTTP 200 | https://example.test | nginx/1.25.3 | Example | technologies: nginx\nHTTP 200 | https://example.test | nginx/1.25.3 | Example | technologies: nginx\nHTTP 200 | https://example.test | nginx/1.25.3 | Example | technologies: nginx\nHTTP 200 | https://example.test | nginx/1.25.3 | Example | technologies: nginx\nHTTP 200 | https://example.test | nginx/1.25.3 | Example | technologies: nginx\nHTTP 200 | https://example.test | nginx/1.25.3 | Example | technologies: nginx\nHTTP 200 | https://example.test | nginx/1.25.3 | Example | technologies: nginx\nHTTP 200 | https://example.test | nginx/1.25.3 | Example | technologies: nginx\nHTTP 200 | https://example.test | nginx/1.25.3 | Example | technologies: nginx\nHTTP 200 | https://example.test | nginx/1.25.3 | Example | technologies: nginx\nHTTP 200 | https://example.test | nginx/1.25.3 | Example | technologies: nginx\nHTTP 200 | https://example.test | nginx/1.25.3 | Example | technologies: nginx\nHTTP 200 | https://example.test | nginx/1.25.3 | Example | technologies: nginx\nHTTP 200 | https://example.test | nginx/1.25.3 | Example | technologies: nginx\nHTTP 200 | https://example.test | nginx/1.25.3 | Example | technologies: nginx\nHTTP 200 | https://example.test | nginx/1.25.3 | Example | technologies: nginx\nHTTP 200 | https://example.test | nginx/1.25.3 | Example | technologies: nginx\nHTTP 200 | https://example.test | nginx/1.25.3 | Example | technologies: nginx\nHTTP 200 | https://example.test | nginx/1.25.3 | Example | technologies: nginx\nHTTP 200 | https://example.test | nginx/1.25.3 | Example | technologies: nginx\nHTTP 200 | https://example.test | nginx/1.25.3 | Example | technologies: nginx\nHTTP 200 | https://example.test | nginx/1.25.3 | Example | technologies: nginx\nHTTP 200 | https://example.test | nginx/1.25.3 | Example | technologies: nginx\nHTTP 200 | https://example.test | nginx/1.25.3 | Example | technologies: nginx\nHTTP 200 | https://example.test | nginx/1.25.3 | Example | technologies: nginx\nHTTP 200 | https://example.test | nginx/1.25.3 | Example | technologies: nginx\nHTTP 200 | https://example.test | nginx/1.25.3 | Example | technologies: nginx\nHTTP 200 | https://example.test | nginx/1.25.3 | Example | technologies: nginx\nHTTP 200 | https://example.test | nginx/1.25.3 | Example | technologies: nginx\nHTTP 200 | https://example.test | nginx/1.25.3 | Example | technologies: nginx\nHTTP 200 | https://example.test | nginx/1.25.3 | Example | technologies: nginx\nHTTP 200 | https://example.test | nginx/1.25.3 | Example | technologies: nginx\nHTTP 200 | https://example.test | nginx/1.25.3 | Example | technologies: nginx\nHTTP 200 | https://example.test | nginx/1.25.3 | Example | technologies: nginx\nHTTP 200 | https://example.test | nginx/1.25.3 | Example | technologies: nginx\nHTTP 200 | https://example.test | nginx/1.25.3 | Example | technologies: nginx\nHTTP 200 | https://example.test | nginx/1.25.3 | Example | technologies: nginx\nHTTP 200 | https://example.test | nginx/1.25.3 | Example | technologies: nginx\nHTTP 200 | https://example.test | nginx/1.25.3 | Example | technologies: nginx\nHTTP 200 | https://example.test | nginx/1.25.3 | Example | technologies: nginx\nHTTP 200 | https://example.test | nginx/1.25.3 | Example | technologies: nginx\nHTTP 200 | https://example.test | nginx/1.25.3 | Example | technologies: nginx\nHTTP 200 | https://example.test | nginx/1.25.3 | Example | technologies: nginx\nHTTP 200 | https://example.test | nginx/1.25.3 | Example | technologies: nginx\nHTTP 200 | https://example.test | nginx/1.25.3 | Example | technologies: nginx\nHTTP 200 | https://example.test | nginx/1.25.3 | Example | technologies: nginx\nHTTP 200 | https://example.test | nginx/1.25.3 | Example | technologies: nginx\nHTTP 200 | https://example.test | nginx/1.25.3 | Example | technologies: nginx\nHTTP 200 | https://example.test | nginx/1.25.3 | Example | technologies: nginx\nHTTP 200 | https://example.test | nginx/1.25.3 | Example | technologies: nginx\n[Results capped for display]"
+      },
+      "sha256": "1526ef266bace94d72cfb1a5b51d8fdaefa232d783c61ec1c835a58b91da63a7"
+    }
+  ]
+}
