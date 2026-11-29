@@ -3,7 +3,8 @@
 Hand-authored synthetic Nuclei outcomes
 (tests/fixtures/scanner_corpus/nuclei_v1.json) are replayed through the real
 run_nuclei adapter and the full report/SARIF boundary. The Nuclei binary is
-never executed; only tools.find_native, tools.nuclei_templates and
+never executed; a temporary pinned template set exercises the real verifier.
+Only tools.find_native, tools.nuclei_templates and
 tools.run_tool are mocked. No live network I/O, subprocess, or real Nuclei
 run is invoked.
 
@@ -17,6 +18,7 @@ from contextlib import ExitStack
 import hashlib
 import json
 import sys
+import tempfile
 from pathlib import Path
 import unittest
 from unittest.mock import patch
@@ -29,7 +31,7 @@ from penx_app.application.scan_profiles import build_custom_plan
 from penx_app.application.scanner_execution import run_selected_structured
 from penx_app.domain.scan_models import ScanRequest
 from penx_app.reporting.machine_reports import sarif_from_report
-from penx_app.scanners import tools
+from penx_app.scanners import tools, native_web_scanners
 from penx_app.scanners.registry import SCANNERS
 
 CORPUS = ROOT / "tests" / "fixtures" / "scanner_corpus" / "nuclei_v1.json"
@@ -58,10 +60,29 @@ class NucleiCorpusTests(unittest.TestCase):
         find_native = case.get("find_native_return")
         templates = case.get("nuclei_templates_return")
         output = case.get("output")
-        with patch("penx_app.scanners.tools.find_native", return_value=find_native), \
-             patch("penx_app.scanners.tools.nuclei_templates", return_value=templates), \
-             patch("penx_app.scanners.tools.run_tool", return_value=output):
-            return tools.run_nuclei(target)
+        with tempfile.TemporaryDirectory() as folder:
+            directory = None
+            if templates is not None:
+                directory = Path(folder)
+                (directory / "synthetic.yaml").write_text("id: synthetic\n", encoding="utf-8")
+                native_web_scanners.pin_nuclei_templates(directory)
+            with patch("penx_app.scanners.tools.find_native", return_value=find_native), \
+                 patch("penx_app.scanners.tools.nuclei_templates", return_value=directory), \
+                 patch("penx_app.scanners.tools.run_tool", return_value=output):
+                return tools.run_nuclei(target)
+
+    def test_unpinned_template_set_never_executes(self):
+        with tempfile.TemporaryDirectory() as folder:
+            directory = Path(folder)
+            (directory / "synthetic.yaml").write_text("id: synthetic\n", encoding="utf-8")
+            with patch.object(tools, "find_native", return_value="/fake/nuclei"), \
+                 patch.object(tools, "nuclei_templates", return_value=directory), \
+                 patch.object(tools, "run_tool") as execute:
+                result = tools.run_nuclei("example.test")
+            self.assertEqual(result.status, "FAILED")
+            self.assertEqual(result.reason, "missing_dependency")
+            self.assertFalse(result.evidence)
+            execute.assert_not_called()
 
     def test_fixture_provenance_and_unique_ids(self):
         self.assertEqual(self.corpus["schema"], "penx-nuclei-corpus-v1")

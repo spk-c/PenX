@@ -5,15 +5,19 @@ URLs inside template/wordlist arguments. These helpers never run commands.
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import os
 from pathlib import Path
 import re
 import stat
 import shutil
 import subprocess
+import tempfile
 from urllib.parse import urlsplit
 
 from penx_app.app_paths import APP_ROOT
+from penx_app.domain.local_review import strict_json
 from penx_app.scanners.process_runner import _child_env
 from penx_app.scanners.endpoint_inventory import _safe_probe_path
 from penx_app.scanners.jsonl import load_record
@@ -104,6 +108,226 @@ def nuclei_templates() -> Path | None:
     choices = ([selected] if os.getenv("PENX_NUCLEI_TEMPLATES", "").strip()
                else [selected, Path.home() / "nuclei-templates"])
     return next((folder for folder in choices if has_nuclei_templates(folder)), None)
+
+
+# Template set policy (PX-307): the pinned manifest must match the on-disk
+# template set before Nuclei runs. The hash covers only regular, non-hidden
+# files so the manifest and the update-incomplete marker are excluded.
+NUCLEI_MANIFEST_NAME = ".penx-nuclei-manifest.json"
+NUCLEI_MANIFEST_SCHEMA = "penx-nuclei-templates-v1"
+MAX_NUCLEI_TEMPLATE_FILES = 50_000
+MAX_NUCLEI_TEMPLATE_BYTES = 512 * 1024 * 1024
+MAX_NUCLEI_MANIFEST_BYTES = 4096
+_NUCLEI_TEMPLATE_CHUNK = 65536
+_MAX_NUCLEI_TEMPLATE_VERSION = 128
+
+
+def nuclei_template_manifest_path(directory: Path) -> Path:
+    return Path(directory) / NUCLEI_MANIFEST_NAME
+
+
+def _template_stat(path: Path) -> os.stat_result:
+    """Reject symlinks and Windows reparse points without following them."""
+    info = path.lstat()
+    if (stat.S_ISLNK(info.st_mode)
+            or getattr(info, "st_file_attributes", 0)
+            & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)):
+        raise ValueError("Nuclei template set contains a link or reparse point")
+    return info
+
+
+def _template_directory(directory: Path) -> None:
+    if not stat.S_ISDIR(_template_stat(directory).st_mode):
+        raise ValueError("Nuclei templates directory is not a directory")
+
+
+def _raise_walk_error(exc: OSError) -> None:
+    raise exc
+
+
+def _iter_template_files(directory: Path) -> list[Path]:
+    """Bounded traversal; reject links rather than silently omit them."""
+    directory = Path(directory)
+    _template_directory(directory)
+    files: list[tuple[str, Path]] = []
+    visited = 0
+    for root, dirs, names in os.walk(directory, followlinks=False, onerror=_raise_walk_error):
+        for name in dirs + names:
+            visited += 1
+            if visited > MAX_NUCLEI_TEMPLATE_FILES * 4:
+                raise ValueError("Nuclei template traversal exceeds the entry limit")
+            path = Path(root) / name
+            info = _template_stat(path)
+            if name in dirs:
+                if not stat.S_ISDIR(info.st_mode):
+                    raise ValueError("Nuclei template directory changed during traversal")
+                continue
+            if not stat.S_ISREG(info.st_mode):
+                raise ValueError("Nuclei template set contains a non-regular file")
+            relative = path.relative_to(directory)
+            if any(part.startswith(".") for part in relative.parts):
+                continue
+            files.append((relative.as_posix(), path))
+            if len(files) > MAX_NUCLEI_TEMPLATE_FILES:
+                raise ValueError("Nuclei template set exceeds the bounded file limit")
+        dirs[:] = [name for name in dirs if not name.startswith(".")]
+    files.sort(key=lambda item: item[0])
+    return [path for _, path in files]
+
+
+def _same_template_file(first: os.stat_result, second: os.stat_result) -> bool:
+    return ((first.st_dev, first.st_ino, first.st_size, first.st_mtime_ns)
+            == (second.st_dev, second.st_ino, second.st_size, second.st_mtime_ns))
+
+
+def _open_template_file(path: Path):
+    """Check that the opened regular file matches the inspected pathname."""
+    before = _template_stat(path)
+    if not stat.S_ISREG(before.st_mode):
+        raise ValueError("Nuclei template input is not a regular file")
+    flags = (os.O_RDONLY | getattr(os, "O_BINARY", 0)
+             | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
+    fd = os.open(path, flags)
+    try:
+        actual = os.fstat(fd)
+        if (not stat.S_ISREG(actual.st_mode)
+                or not _same_template_file(before, actual)
+                or not _same_template_file(actual, _template_stat(path))):
+            raise ValueError("Nuclei template input changed during open")
+        return os.fdopen(fd, "rb")
+    except BaseException:
+        os.close(fd)
+        raise
+
+
+def _compute_nuclei_template_digest(directory: Path) -> tuple[str, int]:
+    directory = Path(directory)
+    try:
+        files = _iter_template_files(directory)
+        if not files:
+            raise ValueError("Nuclei templates directory contains no templates")
+        digest = hashlib.sha256()
+        total_bytes = 0
+        for path in files:
+            relative = path.relative_to(directory).as_posix()
+            digest.update(relative.encode("utf-8"))
+            digest.update(b"\x00")
+            with _open_template_file(path) as handle:
+                before = os.fstat(handle.fileno())
+                while chunk := handle.read(_NUCLEI_TEMPLATE_CHUNK):
+                    total_bytes += len(chunk)
+                    if total_bytes > MAX_NUCLEI_TEMPLATE_BYTES:
+                        raise ValueError("Nuclei template set exceeds the bounded byte limit")
+                    digest.update(chunk)
+                if (not _same_template_file(before, os.fstat(handle.fileno()))
+                        or not _same_template_file(before, _template_stat(path))):
+                    raise ValueError("Nuclei template changed during hashing")
+            digest.update(b"\x00")
+        if _iter_template_files(directory) != files:
+            raise ValueError("Nuclei template set changed during hashing")
+        return digest.hexdigest(), len(files)
+    except OSError as exc:
+        raise ValueError("Cannot read Nuclei template set") from exc
+
+
+def compute_nuclei_template_hash(directory: Path) -> str:
+    """Deterministic bounded SHA-256 over the local template set."""
+    return _compute_nuclei_template_digest(directory)[0]
+
+
+def pin_nuclei_templates(directory: Path, version: str | None = None) -> dict:
+    """Record a pinned template set (version label + SHA-256 + file count)."""
+    if version is not None and (not isinstance(version, str) or not version.strip()
+            or len(version) > _MAX_NUCLEI_TEMPLATE_VERSION):
+        raise ValueError(
+            "Nuclei template version must be a non-empty string of at most "
+            f"{_MAX_NUCLEI_TEMPLATE_VERSION} characters")
+    sha, count = _compute_nuclei_template_digest(directory)
+    manifest: dict = {"schema": NUCLEI_MANIFEST_SCHEMA, "sha256": sha,
+                      "template_count": count}
+    if version is not None:
+        manifest["version"] = version
+    path = nuclei_template_manifest_path(Path(directory))
+    # Publish in the same directory; a failed write cannot truncate the old pin.
+    try:
+        if not stat.S_ISREG(_template_stat(path).st_mode):
+            raise ValueError("Nuclei manifest is not a regular file")
+    except FileNotFoundError:
+        pass
+    temporary: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8",
+                                         dir=path.parent, prefix=".penx-pin-",
+                                         suffix=".tmp", delete=False) as handle:
+            temporary = Path(handle.name)
+            handle.write(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, path)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+    return manifest
+
+
+def read_nuclei_manifest(directory: Path) -> dict | None:
+    """Parse and validate a pinned template manifest; None when absent/invalid."""
+    path = nuclei_template_manifest_path(Path(directory))
+    try:
+        _template_directory(Path(directory))
+        with _open_template_file(path) as handle:
+            before = os.fstat(handle.fileno())
+            raw = handle.read(MAX_NUCLEI_MANIFEST_BYTES + 1)
+            if (not _same_template_file(before, os.fstat(handle.fileno()))
+                    or not _same_template_file(before, _template_stat(path))):
+                return None
+        if len(raw) > MAX_NUCLEI_MANIFEST_BYTES:
+            return None
+        text = raw.decode("utf-8")
+    except (OSError, ValueError, UnicodeError):
+        return None
+    try:
+        value = strict_json(text)
+    except (ValueError, RecursionError):
+        return None
+    if not isinstance(value, dict):
+        return None
+    if set(value) not in ({"schema", "sha256", "template_count"},
+                         {"schema", "sha256", "template_count", "version"}):
+        return None
+    if value.get("schema") != NUCLEI_MANIFEST_SCHEMA:
+        return None
+    sha = value.get("sha256")
+    if not isinstance(sha, str) or not re.fullmatch(r"[a-f0-9]{64}", sha):
+        return None
+    count = value.get("template_count")
+    if not isinstance(count, int) or isinstance(count, bool) or not 1 <= count <= MAX_NUCLEI_TEMPLATE_FILES:
+        return None
+    if "version" in value:
+        version = value["version"]
+        if not isinstance(version, str) or not version.strip() \
+                or len(version) > _MAX_NUCLEI_TEMPLATE_VERSION:
+            return None
+    return value
+
+
+def verify_nuclei_template_manifest(directory: Path) -> tuple[bool, str]:
+    """Return (ok, reason) for a pinned, unmodified template set."""
+    directory = Path(directory)
+    if not directory.is_dir():
+        return False, "Nuclei templates directory is not a directory"
+    manifest = read_nuclei_manifest(directory)
+    if manifest is None:
+        return False, "Nuclei template manifest is missing or invalid"
+    try:
+        current, count = _compute_nuclei_template_digest(directory)
+    except (ValueError, OSError) as exc:
+        return False, str(exc)
+    if current != manifest["sha256"]:
+        return False, "Nuclei template set was modified after pinning"
+    if manifest["template_count"] != count:
+        return False, "Nuclei template count does not match the manifest"
+    return True, "Nuclei template set is pinned and verified"
 
 
 def nuclei_args(executable: str, origin: str, templates: Path | None = None) -> list[str]:

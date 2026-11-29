@@ -33,6 +33,10 @@ from penx_app.scanners.scanner_runtime import (
     find_runtime,
     npcap_present,
 )
+from penx_app.scanners.native_web_scanners import (
+    nuclei_templates,
+    verify_nuclei_template_manifest,
+)
 
 
 @dataclass(frozen=True)
@@ -159,6 +163,30 @@ def _go_tool(key: str) -> ScannerAvailability:
                                f'{name} available'[:200])
 
 
+def _nuclei() -> ScannerAvailability:
+    """Nuclei requires the binary, local templates, and a pinned template set."""
+    name = _DISPLAY['7']
+    path = _tools.tool_path('nuclei')
+    if not path:
+        return ScannerAvailability(
+            '7', 'nuclei', name, False, None, ('nuclei',),
+            'Nuclei binary not found. Install it or set PENX_NUCLEI_PATH.'[:200])
+    templates = nuclei_templates()
+    if templates is None:
+        return ScannerAvailability(
+            '7', 'nuclei', name, False, None, ('nuclei-templates',),
+            'Nuclei templates not installed. Run --setup-native or set '
+            'PENX_NUCLEI_TEMPLATES.'[:200])
+    verified, note = verify_nuclei_template_manifest(templates)
+    if not verified:
+        return ScannerAvailability(
+            '7', 'nuclei', name, False, None, ('nuclei-templates',),
+            ('Nuclei template set not pinned/verified: ' + note)[:200])
+    return ScannerAvailability('7', 'nuclei', name, True,
+                               _probe_version(path, '-version'), (),
+                               'Nuclei available (template set pinned)'[:200])
+
+
 def scanner_availability(key: str) -> ScannerAvailability:
     """Availability of one registry key, in plan-independent terms."""
     if key not in SCANNERS:
@@ -182,6 +210,8 @@ def scanner_availability(key: str) -> ScannerAvailability:
         return _library('e', 'requests', 'requests')
     if key == 'd':
         return _builtin('d')
+    if key == '7':
+        return _nuclei()
     return _go_tool(key)
 
 

@@ -119,6 +119,8 @@ class NativeOriginNegativeCorpusTests(unittest.TestCase):
             with self.subTest(scanner=scanner), \
                     patch.object(tools,"find_native",return_value="mock-scanner"), \
                     patch.object(tools,"nuclei_templates",return_value=Path("synthetic-templates")), \
+                    patch.object(tools,"verify_nuclei_template_manifest",
+                                 return_value=(True, "pinned and verified")), \
                     patch.object(tools,"_run_external",
                                  return_value="\n".join(case["stdout"])) as executor:
                 result=tools._run_native_web_scanner(scanner,case["origin"])

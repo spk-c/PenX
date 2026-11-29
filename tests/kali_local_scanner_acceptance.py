@@ -178,6 +178,13 @@ http:
           - "PenX-Local-Fixture"
 """, encoding="utf-8")
             os.environ["PENX_NUCLEI_TEMPLATES"] = str(templates)
+            # PX-307: the Nuclei scan requires a pinned template set; pin the
+            # vetted fixture so preflight and the scan accept it.
+            pin_result = run("penx", "nuclei", "pin", str(templates), timeout=30)
+            if pin_result.returncode != 0:
+                raise AssertionError(
+                    f"Failed to pin vetted Nuclei templates: "
+                    f"{pin_result.returncode}")
             result = run("penx", "preflight", "--target", TARGET,
                          "--scanners", "1,3,4,6,7,8,9,c,e", "--consent", timeout=45)
             if result.returncode:
