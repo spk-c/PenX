@@ -16,5 +16,6 @@ ddgs>=9,<11
 reportlab>=5.0.1,<6
 dnspython>=2.9.2,<3
 python-whois>=0.9,<1
+PyYAML>=6.0.4,<7
 # Optional, only when PENX_DB_ENGINE=mariadb:
 # mysql-connector-python>=9,<10

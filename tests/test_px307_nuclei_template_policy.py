@@ -636,6 +636,74 @@ class NucleiIntrusiveTemplatePolicyTests(unittest.TestCase):
             manifest = native.pin_nuclei_templates(location, allow_intrusive_methods=True)
             self.assertEqual(native.read_nuclei_manifest(location), manifest)
 
+    def test_structured_yaml_and_raw_require_consent(self):
+        for content in (
+            'id: a\nhttp: [{method: POST}]\n',
+            'id: a\nhttp:\n  - "method": PATCH\n',
+            'id: a\nhttp:\n  - method: HEAD\n',
+            'id: a\nhttp:\n  - raw:\n    - |\n      GET / HTTP/1.1\n',
+            'id: a\nhttp:\n  - method: "{{method}}"\n',
+            'id: a\nshared: &request {method: PUT}\nhttp: [*request]\n',
+        ):
+            with self.subTest(content=content), tempfile.TemporaryDirectory() as folder:
+                location = Path(folder)
+                _make_set(location, [("a.yaml", content)])
+                with self.assertRaises(ValueError):
+                    native.pin_nuclei_templates(location)
+                manifest = native.pin_nuclei_templates(location, allow_intrusive_methods=True)
+                self.assertEqual(manifest["intrusive_count"], 1)
+                self.assertTrue(native.verify_nuclei_template_manifest(location)[0])
+
+    def test_yaml_literal_description_does_not_count_as_method(self):
+        with tempfile.TemporaryDirectory() as folder:
+            location = Path(folder)
+            _make_set(location, [("a.yaml", "id: a\n"
+                                  + "description: |\n  method: POST\nhttp: [{method: GET}]\n")])
+            self.assertNotIn("intrusive_count", native.pin_nuclei_templates(location))
+
+    def test_invalid_or_over_budget_yaml_fails_even_with_consent(self):
+        for content in ("id: [", "id: " + "[" * 100 + "x" + "]" * 100):
+            with self.subTest(content=content), tempfile.TemporaryDirectory() as folder:
+                location = Path(folder)
+                _make_set(location, [("a.yaml", content)])
+                with self.assertRaises(ValueError):
+                    native.pin_nuclei_templates(location, allow_intrusive_methods=True)
+        with tempfile.TemporaryDirectory() as folder:
+            location = Path(folder)
+            _make_set(location)
+            with patch.object(native, "MAX_NUCLEI_POLICY_FILE_BYTES", 2):
+                with self.assertRaises(ValueError):
+                    native.pin_nuclei_templates(location)
+
+    def test_policy_and_digest_use_same_bytes_and_detect_mutation(self):
+        with tempfile.TemporaryDirectory() as folder:
+            location = Path(folder)
+            files = _make_set(location)
+            classify = native._requires_intrusive_consent
+
+            def mutate(content):
+                files[0].write_text("id: modified\n", encoding="utf-8")
+                return classify(content)
+
+            with patch.object(native, "_requires_intrusive_consent", side_effect=mutate):
+                with self.assertRaises(ValueError):
+                    native.pin_nuclei_templates(location)
+            self.assertFalse((location / native.NUCLEI_MANIFEST_NAME).exists())
+
+    def test_manifest_count_must_not_exceed_file_count(self):
+        with tempfile.TemporaryDirectory() as folder:
+            location = Path(folder)
+            _make_set(location)
+            manifest = native.pin_nuclei_templates(location)
+            manifest["intrusive_count"] = 2
+            native.nuclei_template_manifest_path(location).write_text(
+                json.dumps(manifest), encoding="utf-8")
+            self.assertIsNone(native.read_nuclei_manifest(location))
+            manifest["intrusive_count"] = 1
+            native.nuclei_template_manifest_path(location).write_text(
+                json.dumps(manifest), encoding="utf-8")
+            self.assertFalse(native.verify_nuclei_template_manifest(location)[0])
+
     def test_tool_blocks_scan_for_unconsented_intrusive_set(self):
         with tempfile.TemporaryDirectory() as folder:
             location = Path(folder) / "templates"
