@@ -16,6 +16,9 @@ import subprocess
 import tempfile
 from urllib.parse import urlsplit
 
+import yaml  # type: ignore[import-untyped]
+from yaml.nodes import MappingNode, ScalarNode, SequenceNode  # type: ignore[import-untyped]
+
 from penx_app.app_paths import APP_ROOT
 from penx_app.domain.local_review import strict_json
 from penx_app.scanners.process_runner import _child_env
@@ -120,6 +123,62 @@ MAX_NUCLEI_TEMPLATE_BYTES = 512 * 1024 * 1024
 MAX_NUCLEI_MANIFEST_BYTES = 4096
 _NUCLEI_TEMPLATE_CHUNK = 65536
 _MAX_NUCLEI_TEMPLATE_VERSION = 128
+# Bound parser input, nesting and node count independently of the set budget.
+MAX_NUCLEI_POLICY_FILE_BYTES = 4 * 1024 * 1024
+_MAX_NUCLEI_POLICY_NODES = 100_000
+_MAX_NUCLEI_POLICY_DEPTH = 64
+_NUCLEI_POLICY_SUFFIXES = {".yaml", ".yml", ".json"}
+
+
+class _BoundedTemplateLoader(yaml.SafeLoader):
+    """Compose YAML nodes without constructing objects or expanding aliases."""
+
+    def __init__(self, stream):
+        super().__init__(stream)
+        self.policy_depth = 0
+        self.policy_nodes = 0
+
+    def compose_node(self, parent, index):
+        self.policy_depth += 1
+        self.policy_nodes += 1
+        try:
+            if (self.policy_depth > _MAX_NUCLEI_POLICY_DEPTH
+                    or self.policy_nodes > _MAX_NUCLEI_POLICY_NODES):
+                raise ValueError("Nuclei template exceeds YAML complexity limit")
+            return super().compose_node(parent, index)
+        finally:
+            self.policy_depth -= 1
+
+
+def _requires_intrusive_consent(content: bytes) -> bool:
+    """Conservative syntax-level gate, not a proof of safe request behavior."""
+    try:
+        root = yaml.compose(content, Loader=_BoundedTemplateLoader)
+    except (yaml.YAMLError, UnicodeError, RecursionError) as exc:
+        raise ValueError("Cannot safely parse Nuclei template YAML") from exc
+    pending = [root]
+    seen: set[int] = set()
+    required = False
+    while pending:
+        node = pending.pop()
+        if id(node) in seen:
+            continue
+        seen.add(id(node))
+        if isinstance(node, MappingNode):
+            for key, value in node.value:
+                if not isinstance(key, ScalarNode):
+                    raise ValueError("Nuclei template contains a complex YAML key")
+                name = key.value.casefold()
+                if name == "raw":
+                    required = True
+                elif name == "method" and (
+                        not isinstance(value, ScalarNode)
+                        or value.value.strip().upper() != "GET"):
+                    required = True
+                pending.append(value)
+        elif isinstance(node, SequenceNode):
+            pending.extend(node.value)
+    return required
 
 
 def nuclei_template_manifest_path(directory: Path) -> Path:
@@ -200,7 +259,7 @@ def _open_template_file(path: Path):
         raise
 
 
-def _compute_nuclei_template_digest(directory: Path) -> tuple[str, int]:
+def _inspect_nuclei_template_set(directory: Path, *, classify: bool) -> tuple[str, int, int]:
     directory = Path(directory)
     try:
         files = _iter_template_files(directory)
@@ -208,26 +267,44 @@ def _compute_nuclei_template_digest(directory: Path) -> tuple[str, int]:
             raise ValueError("Nuclei templates directory contains no templates")
         digest = hashlib.sha256()
         total_bytes = 0
+        intrusive = 0
+        snapshots = []
         for path in files:
             relative = path.relative_to(directory).as_posix()
             digest.update(relative.encode("utf-8"))
             digest.update(b"\x00")
             with _open_template_file(path) as handle:
                 before = os.fstat(handle.fileno())
+                policy_data = (bytearray() if classify and path.suffix.casefold()
+                               in _NUCLEI_POLICY_SUFFIXES else None)
                 while chunk := handle.read(_NUCLEI_TEMPLATE_CHUNK):
                     total_bytes += len(chunk)
                     if total_bytes > MAX_NUCLEI_TEMPLATE_BYTES:
                         raise ValueError("Nuclei template set exceeds the bounded byte limit")
                     digest.update(chunk)
+                    if policy_data is not None:
+                        if len(policy_data) + len(chunk) > MAX_NUCLEI_POLICY_FILE_BYTES:
+                            raise ValueError("Nuclei template exceeds policy file byte limit")
+                        policy_data.extend(chunk)
+                if policy_data is not None and _requires_intrusive_consent(bytes(policy_data)):
+                    intrusive += 1
                 if (not _same_template_file(before, os.fstat(handle.fileno()))
                         or not _same_template_file(before, _template_stat(path))):
                     raise ValueError("Nuclei template changed during hashing")
+            snapshots.append((path, before))
             digest.update(b"\x00")
-        if _iter_template_files(directory) != files:
+        if (_iter_template_files(directory) != files or any(
+                not _same_template_file(before, _template_stat(path))
+                for path, before in snapshots)):
             raise ValueError("Nuclei template set changed during hashing")
-        return digest.hexdigest(), len(files)
+        return digest.hexdigest(), len(files), intrusive
     except OSError as exc:
         raise ValueError("Cannot read Nuclei template set") from exc
+
+
+def _compute_nuclei_template_digest(directory: Path) -> tuple[str, int]:
+    digest, count, _ = _inspect_nuclei_template_set(directory, classify=False)
+    return digest, count
 
 
 def compute_nuclei_template_hash(directory: Path) -> str:
@@ -235,18 +312,31 @@ def compute_nuclei_template_hash(directory: Path) -> str:
     return _compute_nuclei_template_digest(directory)[0]
 
 
-def pin_nuclei_templates(directory: Path, version: str | None = None) -> dict:
-    """Record a pinned template set (version label + SHA-256 + file count)."""
+def pin_nuclei_templates(directory: Path, version: str | None = None,
+                         allow_intrusive_methods: bool = False) -> dict:
+    """Record a pinned template set (version label + SHA-256 + file count).
+
+    Non-GET declarations and raw HTTP templates require consent and are rejected
+    unless allow_intrusive_methods is set; the count is then recorded in the
+    manifest as explicit operator consent (PX-307).
+    """
     if version is not None and (not isinstance(version, str) or not version.strip()
             or len(version) > _MAX_NUCLEI_TEMPLATE_VERSION):
         raise ValueError(
             "Nuclei template version must be a non-empty string of at most "
             f"{_MAX_NUCLEI_TEMPLATE_VERSION} characters")
-    sha, count = _compute_nuclei_template_digest(directory)
+    sha, count, intrusive = _inspect_nuclei_template_set(directory, classify=True)
+    if intrusive > 0 and not allow_intrusive_methods:
+        raise ValueError(
+            f"Nuclei template set contains {intrusive} template(s) with intrusive "
+            "HTTP methods or raw HTTP; explicit consent required. "
+            "Re-pin with: penx nuclei pin <directory> --allow-intrusive-methods")
     manifest: dict = {"schema": NUCLEI_MANIFEST_SCHEMA, "sha256": sha,
                       "template_count": count}
     if version is not None:
         manifest["version"] = version
+    if intrusive > 0:
+        manifest["intrusive_count"] = intrusive
     path = nuclei_template_manifest_path(Path(directory))
     # Publish in the same directory; a failed write cannot truncate the old pin.
     try:
@@ -293,7 +383,10 @@ def read_nuclei_manifest(directory: Path) -> dict | None:
     if not isinstance(value, dict):
         return None
     if set(value) not in ({"schema", "sha256", "template_count"},
-                         {"schema", "sha256", "template_count", "version"}):
+                         {"schema", "sha256", "template_count", "version"},
+                         {"schema", "sha256", "template_count", "intrusive_count"},
+                         {"schema", "sha256", "template_count", "version",
+                          "intrusive_count"}):
         return None
     if value.get("schema") != NUCLEI_MANIFEST_SCHEMA:
         return None
@@ -308,6 +401,11 @@ def read_nuclei_manifest(directory: Path) -> dict | None:
         if not isinstance(version, str) or not version.strip() \
                 or len(version) > _MAX_NUCLEI_TEMPLATE_VERSION:
             return None
+    if "intrusive_count" in value:
+        intrusive = value["intrusive_count"]
+        if not isinstance(intrusive, int) or isinstance(intrusive, bool) \
+                or not 0 <= intrusive <= count:
+            return None
     return value
 
 
@@ -320,13 +418,18 @@ def verify_nuclei_template_manifest(directory: Path) -> tuple[bool, str]:
     if manifest is None:
         return False, "Nuclei template manifest is missing or invalid"
     try:
-        current, count = _compute_nuclei_template_digest(directory)
+        current, count, intrusive = _inspect_nuclei_template_set(directory, classify=True)
     except (ValueError, OSError) as exc:
         return False, str(exc)
     if current != manifest["sha256"]:
         return False, "Nuclei template set was modified after pinning"
     if manifest["template_count"] != count:
         return False, "Nuclei template count does not match the manifest"
+    if manifest.get("intrusive_count", 0) != intrusive:
+        return False, (
+            f"Nuclei template set contains {intrusive} template(s) with intrusive "
+            "HTTP methods or raw HTTP; explicit consent required. "
+            "Re-pin with: penx nuclei pin <directory> --allow-intrusive-methods")
     return True, "Nuclei template set is pinned and verified"
 
 

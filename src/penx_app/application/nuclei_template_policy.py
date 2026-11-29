@@ -26,6 +26,10 @@ def main(argv: list[str] | None = None) -> int:
     pin.add_argument("directory", help="Directory containing the Nuclei templates")
     pin.add_argument("--version", default=None,
                      help="Optional version label for the pinned set")
+    pin.add_argument("--allow-intrusive-methods", action="store_true",
+                     help="Explicitly consent to templates with non-GET HTTP "
+                          "methods or raw HTTP; the count is recorded "
+                          "in the manifest")
     verify = sub.add_parser("verify", help="Verify a pinned Nuclei template set")
     verify.add_argument("directory", help="Directory containing the Nuclei templates")
     try:
@@ -35,7 +39,8 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.action == "pin":
         try:
-            manifest = pin_nuclei_templates(Path(args.directory), version=args.version)
+            manifest = pin_nuclei_templates(Path(args.directory), version=args.version,
+                                            allow_intrusive_methods=args.allow_intrusive_methods)
         except (ValueError, OSError) as exc:
             print(f"[!] Nuclei template pin failed: {exc}", file=sys.stderr)
             return 2
