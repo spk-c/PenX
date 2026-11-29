@@ -484,6 +484,13 @@ HTTP result is only a lead, not proof that an exploit is possible. Template
 downloads/updates are controlled by the upstream installation; PenX disables
 automatic update checks during individual Nuclei/httpx scans.
 
+Nuclei template sets must be pinned and verified before a scan runs
+(`PenX.exe nuclei pin <directory>` or via `--setup-native`). Templates that
+declare intrusive HTTP methods (POST/PUT/DELETE/PATCH) are rejected at pin
+time unless the operator explicitly consents with
+`--allow-intrusive-methods`; the consent count is recorded in the pinned
+manifest, and verification re-checks the set before every scan.
+
 For Nuclei, HTTPx and ffuf, ambiguous JSONL records with duplicate fields
 (including nested fields) or `NaN`/`Infinity` constants are discarded.
 HTTPx/ffuf response evidence requires an integer HTTP status from 100 to 599;
