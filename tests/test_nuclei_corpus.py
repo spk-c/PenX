@@ -22,6 +22,8 @@ import tempfile
 from pathlib import Path
 import unittest
 from unittest.mock import patch
+from urllib.parse import urlsplit
+from threading import Event
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'src'))
@@ -83,6 +85,29 @@ class NucleiCorpusTests(unittest.TestCase):
             self.assertEqual(result.reason, "missing_dependency")
             self.assertFalse(result.evidence)
             execute.assert_not_called()
+
+    def test_timeout_and_cancelled_before_start(self):
+        clean = next(case for case in self.corpus["cases"] if case["id"] == "nuclei-clean")
+        result = self.replay(dict(clean, output="[!] Timed out after 240 seconds"))
+        self.assertEqual((result.status, result.evidence, result.reason),
+                         ("PARTIAL", False, "timeout"))
+        cancelled = Event()
+        cancelled.set()
+        with patch.object(tools, "find_native") as resolve, \
+             patch.object(tools, "run_tool") as execute:
+            result = tools.run_nuclei("https://example.test", cancel_event=cancelled)
+        self.assertEqual(result.status, "PARTIAL")
+        self.assertEqual(result.reason, "cancelled")
+        self.assertFalse(result.evidence)
+        resolve.assert_not_called()
+        execute.assert_not_called()
+
+    def test_mixed_jsonl_is_partial_and_keeps_only_valid_match(self):
+        clean = next(case for case in self.corpus["cases"] if case["id"] == "nuclei-clean")
+        result = self.replay(dict(clean, output=clean["output"] + "\n{invalid json"))
+        self.assertEqual((result.status, result.evidence, result.reason),
+                         ("PARTIAL", True, "parse_invalid"))
+        self.assertEqual(str(result), clean["expected"]["summary"])
 
     def test_fixture_provenance_and_unique_ids(self):
         self.assertEqual(self.corpus["schema"], "penx-nuclei-corpus-v1")
@@ -160,7 +185,12 @@ class NucleiCorpusTests(unittest.TestCase):
                     self.assertNotIn("user:pass@", evidence)
                     # The last pipe-delimited segment is the matched location.
                     location = evidence.split("|")[-1].strip()
-                    self.assertIn("example.test", location)
+                    parsed = urlsplit(location)
+                    expected = urlsplit(case["target"])
+                    self.assertIsNone(parsed.username)
+                    self.assertIsNone(parsed.password)
+                    self.assertEqual((parsed.scheme, parsed.hostname, parsed.port or 443),
+                                     (expected.scheme, expected.hostname, expected.port or 443))
 
 
 if __name__ == '__main__':
