@@ -1,0 +1,220 @@
+{
+  "schema": "penx-ffuf-corpus-v1",
+  "provenance": {
+    "kind": "hand-authored-synthetic",
+    "note": "Synthetic ffuf JSONL endpoint-inventory outputs replayed through the native ffuf adapter; no live network I/O or external binary execution. ffuf is reconnaissance-only: it yields endpoint inventory and never produces findings.",
+    "baseline": "PenX ffuf adapter, tools.run_ffuf"
+  },
+  "cases": [
+    {
+      "id": "ffuf-clean",
+      "target": "example.test",
+      "executable": "/usr/bin/ffuf",
+      "stdout": "{\"url\":\"https://example.test/robots.txt\",\"status\":200}\n{\"url\":\"https://example.test/admin\",\"status\":403}",
+      "expected": {
+        "status": "COMPLETE",
+        "evidence": true,
+        "reason": null,
+        "coverage": "COMPLETE",
+        "rules": [],
+        "summary": "ENDPOINT HTTP 200 | https://example.test/robots.txt\nENDPOINT HTTP 403 | https://example.test/admin"
+      },
+      "sha256": "3feae8af810247843472737ba4a74bc1473a6ac8f76c152c8c2416ecdbda58fe"
+    },
+    {
+      "id": "ffuf-no-output",
+      "target": "example.test",
+      "executable": "/usr/bin/ffuf",
+      "stdout": "[!] Tool returned no output.",
+      "expected": {
+        "status": "COMPLETE",
+        "evidence": false,
+        "reason": null,
+        "coverage": "COMPLETE",
+        "rules": [],
+        "summary": "ffuf finished without matching paths."
+      },
+      "sha256": "b85a41472ea1f0f01a7d79b01f38044537e6370b014540dee2d96d4e3af220b4"
+    },
+    {
+      "id": "ffuf-missing-dependency",
+      "target": "example.test",
+      "executable": null,
+      "stdout": "",
+      "expected": {
+        "status": "FAILED",
+        "evidence": false,
+        "reason": "missing_dependency",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[!] ffuf not installed. Download its official Windows release and configure PENX_FFUF_PATH or add the EXE to PATH. No scan was run."
+      },
+      "sha256": "45ca503ce3d8cc7c866712d3b2067b7afe6b3dfbeb4820ab886fc2841fe2a8bf"
+    },
+    {
+      "id": "ffuf-error-exit",
+      "target": "example.test",
+      "executable": "/usr/bin/ffuf",
+      "stdout": "[EXIT CODE 1]\nffuf: scan failed",
+      "expected": {
+        "status": "FAILED",
+        "evidence": false,
+        "reason": "error",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[!] ffuf did not complete (FAILED); raw scanner diagnostics omitted because they may contain secrets."
+      },
+      "sha256": "4e811bfd111dc6e5aa6bd61dd6f1fa98769921ecb59b41f40cc8bb1751e0878a"
+    },
+    {
+      "id": "ffuf-error-err",
+      "target": "example.test",
+      "executable": "/usr/bin/ffuf",
+      "stdout": "[ERROR] ffuf: unknown option",
+      "expected": {
+        "status": "FAILED",
+        "evidence": false,
+        "reason": "error",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[!] ffuf did not complete (FAILED); raw scanner diagnostics omitted because they may contain secrets."
+      },
+      "sha256": "7f50c8ea8f33103b2bde79eb09102478b9e959872ffb70dc87b9fbe5085553d1"
+    },
+    {
+      "id": "ffuf-traceback",
+      "target": "example.test",
+      "executable": "/usr/bin/ffuf",
+      "stdout": "Traceback (most recent call last):\n  File \"ffuf.py\", line 1, in <module>\n    RuntimeError: boom",
+      "expected": {
+        "status": "FAILED",
+        "evidence": false,
+        "reason": "error",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[!] ffuf did not complete (FAILED); raw scanner diagnostics omitted because they may contain secrets."
+      },
+      "sha256": "e1855a85db7b4e20a0a91b3e0c1648d8fbf242a9583414b635ebaa40ab3948e2"
+    },
+    {
+      "id": "ffuf-invalid-target-creds",
+      "target": "https://user:pass@example.test",
+      "executable": "/usr/bin/ffuf",
+      "stdout": "",
+      "expected": {
+        "status": "FAILED",
+        "evidence": false,
+        "reason": "error",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[!] ffuf: Userinfo and URL fragments are unsupported."
+      },
+      "sha256": "f5cdc09dc6b96d3c4544d776d8e440f6b298e238136ffdd627808486e5c72bdf"
+    },
+    {
+      "id": "ffuf-malformed-json",
+      "target": "example.test",
+      "executable": "/usr/bin/ffuf",
+      "stdout": "not-json {invalid",
+      "expected": {
+        "status": "FAILED",
+        "evidence": false,
+        "reason": "parse_invalid",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[!] ffuf emitted no parseable JSONL result; unstructured tool output omitted (may include confidential URLs)."
+      },
+      "sha256": "ee13b32c8d4575a62787cfb7647d4f9de65721e2684d8bc27f08d74d744bcbdc"
+    },
+    {
+      "id": "ffuf-invalid-status",
+      "target": "example.test",
+      "executable": "/usr/bin/ffuf",
+      "stdout": "{\"url\":\"https://example.test/x\",\"status\":\"200\"}",
+      "expected": {
+        "status": "FAILED",
+        "evidence": false,
+        "reason": "parse_invalid",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[!] ffuf emitted no parseable JSONL result; unstructured tool output omitted (may include confidential URLs)."
+      },
+      "sha256": "8e2dc3074e9b0d62bf0a037dee660241c721317d339a74cc0d7dba94e296596c"
+    },
+    {
+      "id": "ffuf-out-of-scope",
+      "target": "example.test",
+      "executable": "/usr/bin/ffuf",
+      "stdout": "{\"url\":\"https://evil.test/admin\",\"status\":403}",
+      "expected": {
+        "status": "FAILED",
+        "evidence": false,
+        "reason": "parse_invalid",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[!] ffuf emitted no parseable JSONL result; unstructured tool output omitted (may include confidential URLs)."
+      },
+      "sha256": "b90ebf72418210a90de7f6de6e664928e6997699edf1a3387a5e89c8bf9a773e"
+    },
+    {
+      "id": "ffuf-credential-url",
+      "target": "example.test",
+      "executable": "/usr/bin/ffuf",
+      "stdout": "{\"url\":\"https://user:pass@example.test/x\",\"status\":200}",
+      "expected": {
+        "status": "FAILED",
+        "evidence": false,
+        "reason": "parse_invalid",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[!] ffuf emitted no parseable JSONL result; unstructured tool output omitted (may include confidential URLs)."
+      },
+      "sha256": "f11ac245d999c1c76af6c31fb19bdd70fa2effadfa274a863304b15b9180305a"
+    },
+    {
+      "id": "ffuf-timeout",
+      "target": "example.test",
+      "executable": "/usr/bin/ffuf",
+      "stdout": "[EXIT CODE 1]\nMaximum running time for entire process reached, exiting.",
+      "expected": {
+        "status": "PARTIAL",
+        "evidence": false,
+        "reason": "timeout",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "[PARTIAL FFUF ENUMERATION: time limit reached]\nNo matching paths observed before timeout."
+      },
+      "sha256": "e89e503d6bcd79138d6d02f1c5fc9119b4db8dc5051e68440de7672290bd8269"
+    },
+    {
+      "id": "ffuf-mixed-scope",
+      "target": "example.test",
+      "executable": "/usr/bin/ffuf",
+      "stdout": "{\"url\":\"https://example.test/robots.txt\",\"status\":200}\n{\"url\":\"https://evil.test/x\",\"status\":403}",
+      "expected": {
+        "status": "PARTIAL",
+        "evidence": true,
+        "reason": "parse_invalid",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "ENDPOINT HTTP 200 | https://example.test/robots.txt"
+      },
+      "sha256": "d7ab8f026c56dd1510ad3b5280f9ea4f6148446ff0d7fae64bde5a56571d9625"
+    },
+    {
+      "id": "ffuf-truncated",
+      "target": "example.test",
+      "executable": "/usr/bin/ffuf",
+      "stdout": "{\"url\":\"https://example.test/p00\",\"status\":200}\n{\"url\":\"https://example.test/p01\",\"status\":200}\n{\"url\":\"https://example.test/p02\",\"status\":200}\n{\"url\":\"https://example.test/p03\",\"status\":200}\n{\"url\":\"https://example.test/p04\",\"status\":200}\n{\"url\":\"https://example.test/p05\",\"status\":200}\n{\"url\":\"https://example.test/p06\",\"status\":200}\n{\"url\":\"https://example.test/p07\",\"status\":200}\n{\"url\":\"https://example.test/p08\",\"status\":200}\n{\"url\":\"https://example.test/p09\",\"status\":200}\n{\"url\":\"https://example.test/p10\",\"status\":200}\n{\"url\":\"https://example.test/p11\",\"status\":200}\n{\"url\":\"https://example.test/p12\",\"status\":200}\n{\"url\":\"https://example.test/p13\",\"status\":200}\n{\"url\":\"https://example.test/p14\",\"status\":200}\n{\"url\":\"https://example.test/p15\",\"status\":200}\n{\"url\":\"https://example.test/p16\",\"status\":200}\n{\"url\":\"https://example.test/p17\",\"status\":200}\n{\"url\":\"https://example.test/p18\",\"status\":200}\n{\"url\":\"https://example.test/p19\",\"status\":200}\n{\"url\":\"https://example.test/p20\",\"status\":200}\n{\"url\":\"https://example.test/p21\",\"status\":200}\n{\"url\":\"https://example.test/p22\",\"status\":200}\n{\"url\":\"https://example.test/p23\",\"status\":200}\n{\"url\":\"https://example.test/p24\",\"status\":200}\n{\"url\":\"https://example.test/p25\",\"status\":200}\n{\"url\":\"https://example.test/p26\",\"status\":200}\n{\"url\":\"https://example.test/p27\",\"status\":200}\n{\"url\":\"https://example.test/p28\",\"status\":200}\n{\"url\":\"https://example.test/p29\",\"status\":200}\n{\"url\":\"https://example.test/p30\",\"status\":200}\n{\"url\":\"https://example.test/p31\",\"status\":200}\n{\"url\":\"https://example.test/p32\",\"status\":200}\n{\"url\":\"https://example.test/p33\",\"status\":200}\n{\"url\":\"https://example.test/p34\",\"status\":200}\n{\"url\":\"https://example.test/p35\",\"status\":200}\n{\"url\":\"https://example.test/p36\",\"status\":200}\n{\"url\":\"https://example.test/p37\",\"status\":200}\n{\"url\":\"https://example.test/p38\",\"status\":200}\n{\"url\":\"https://example.test/p39\",\"status\":200}\n{\"url\":\"https://example.test/p40\",\"status\":200}\n{\"url\":\"https://example.test/p41\",\"status\":200}\n{\"url\":\"https://example.test/p42\",\"status\":200}\n{\"url\":\"https://example.test/p43\",\"status\":200}\n{\"url\":\"https://example.test/p44\",\"status\":200}\n{\"url\":\"https://example.test/p45\",\"status\":200}\n{\"url\":\"https://example.test/p46\",\"status\":200}\n{\"url\":\"https://example.test/p47\",\"status\":200}\n{\"url\":\"https://example.test/p48\",\"status\":200}\n{\"url\":\"https://example.test/p49\",\"status\":200}\n{\"url\":\"https://example.test/p50\",\"status\":200}\n{\"url\":\"https://example.test/p51\",\"status\":200}\n{\"url\":\"https://example.test/p52\",\"status\":200}\n{\"url\":\"https://example.test/p53\",\"status\":200}\n{\"url\":\"https://example.test/p54\",\"status\":200}\n{\"url\":\"https://example.test/p55\",\"status\":200}\n{\"url\":\"https://example.test/p56\",\"status\":200}\n{\"url\":\"https://example.test/p57\",\"status\":200}\n{\"url\":\"https://example.test/p58\",\"status\":200}\n{\"url\":\"https://example.test/p59\",\"status\":200}\n{\"url\":\"https://example.test/p60\",\"status\":200}",
+      "expected": {
+        "status": "PARTIAL",
+        "evidence": true,
+        "reason": "truncated",
+        "coverage": "PARTIAL",
+        "rules": [],
+        "summary": "ENDPOINT HTTP 200 | https://example.test/p00\nENDPOINT HTTP 200 | https://example.test/p01\nENDPOINT HTTP 200 | https://example.test/p02\nENDPOINT HTTP 200 | https://example.test/p03\nENDPOINT HTTP 200 | https://example.test/p04\nENDPOINT HTTP 200 | https://example.test/p05\nENDPOINT HTTP 200 | https://example.test/p06\nENDPOINT HTTP 200 | https://example.test/p07\nENDPOINT HTTP 200 | https://example.test/p08\nENDPOINT HTTP 200 | https://example.test/p09\nENDPOINT HTTP 200 | https://example.test/p10\nENDPOINT HTTP 200 | https://example.test/p11\nENDPOINT HTTP 200 | https://example.test/p12\nENDPOINT HTTP 200 | https://example.test/p13\nENDPOINT HTTP 200 | https://example.test/p14\nENDPOINT HTTP 200 | https://example.test/p15\nENDPOINT HTTP 200 | https://example.test/p16\nENDPOINT HTTP 200 | https://example.test/p17\nENDPOINT HTTP 200 | https://example.test/p18\nENDPOINT HTTP 200 | https://example.test/p19\nENDPOINT HTTP 200 | https://example.test/p20\nENDPOINT HTTP 200 | https://example.test/p21\nENDPOINT HTTP 200 | https://example.test/p22\nENDPOINT HTTP 200 | https://example.test/p23\nENDPOINT HTTP 200 | https://example.test/p24\nENDPOINT HTTP 200 | https://example.test/p25\nENDPOINT HTTP 200 | https://example.test/p26\nENDPOINT HTTP 200 | https://example.test/p27\nENDPOINT HTTP 200 | https://example.test/p28\nENDPOINT HTTP 200 | https://example.test/p29\nENDPOINT HTTP 200 | https://example.test/p30\nENDPOINT HTTP 200 | https://example.test/p31\nENDPOINT HTTP 200 | https://example.test/p32\nENDPOINT HTTP 200 | https://example.test/p33\nENDPOINT HTTP 200 | https://example.test/p34\nENDPOINT HTTP 200 | https://example.test/p35\nENDPOINT HTTP 200 | https://example.test/p36\nENDPOINT HTTP 200 | https://example.test/p37\nENDPOINT HTTP 200 | https://example.test/p38\nENDPOINT HTTP 200 | https://example.test/p39\nENDPOINT HTTP 200 | https://example.test/p40\nENDPOINT HTTP 200 | https://example.test/p41\nENDPOINT HTTP 200 | https://example.test/p42\nENDPOINT HTTP 200 | https://example.test/p43\nENDPOINT HTTP 200 | https://example.test/p44\nENDPOINT HTTP 200 | https://example.test/p45\nENDPOINT HTTP 200 | https://example.test/p46\nENDPOINT HTTP 200 | https://example.test/p47\nENDPOINT HTTP 200 | https://example.test/p48\nENDPOINT HTTP 200 | https://example.test/p49\nENDPOINT HTTP 200 | https://example.test/p50\nENDPOINT HTTP 200 | https://example.test/p51\nENDPOINT HTTP 200 | https://example.test/p52\nENDPOINT HTTP 200 | https://example.test/p53\nENDPOINT HTTP 200 | https://example.test/p54\nENDPOINT HTTP 200 | https://example.test/p55\nENDPOINT HTTP 200 | https://example.test/p56\nENDPOINT HTTP 200 | https://example.test/p57\nENDPOINT HTTP 200 | https://example.test/p58\nENDPOINT HTTP 200 | https://example.test/p59\n[Results capped for display]"
+      },
+      "sha256": "34b624ee02218c675c9047c99b1211fcd6077763ed70a07bda719a0b46244198"
+    }
+  ]
+}
