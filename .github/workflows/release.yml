@@ -13,6 +13,11 @@ on:
       - '.github/workflows/release.yml'
       - 'docs/RELEASE_*_NOTES.md'
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Optional existing version tag to rebuild/publish from protected main'
+        required: false
+        type: string
 
 permissions:
   contents: write
@@ -25,6 +30,7 @@ concurrency:
 
 env:
   PYTHONUTF8: "1"
+  PENX_RELEASE_TAG: ${{ inputs.release_tag || (github.ref_type == 'tag' && github.ref_name) || '' }}
 
 jobs:
   linux-release:
@@ -32,8 +38,17 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 35
     steps:
+      - name: Validate manual tag recovery request
+        if: inputs.release_tag != ''
+        env:
+          REQUESTED_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" == refs/heads/main ]]
+          [[ "$REQUESTED_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.release_tag && format('refs/tags/{0}', inputs.release_tag) || github.ref }}
           persist-credentials: false
           fetch-depth: 2
       - uses: actions/setup-python@v7
@@ -44,14 +59,17 @@ jobs:
             requirements.lock.txt
             requirements-build.txt
       - name: Verify tagged commit is part of protected main history
-        if: github.ref_type == 'tag'
+        if: env.PENX_RELEASE_TAG != ''
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           # compare/<tag commit>...main is ahead or identical only when the
           # tagged commit is an ancestor of the protected default branch.
-          status="$(gh api "repos/$GITHUB_REPOSITORY/compare/$GITHUB_SHA...main" --jq '.status')"
+          commit="$(git rev-parse HEAD)"
+          tag_commit="$(gh api "repos/$GITHUB_REPOSITORY/commits/$PENX_RELEASE_TAG" --jq '.sha')"
+          [[ "$commit" == "$tag_commit" ]]
+          status="$(gh api "repos/$GITHUB_REPOSITORY/compare/$commit...main" --jq '.status')"
           case "$status" in
             ahead|identical) echo "[OK] Tag commit belongs to protected main history" ;;
             *) echo "[ERROR] Tag commit is not on protected main: $status" >&2; exit 1 ;;
@@ -67,8 +85,8 @@ jobs:
               env.write(f"PENX_DEB=penx_{VERSION}_amd64.deb\n")
           meta = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))
           assert meta["project"]["version"] == VERSION
-          if os.environ["GITHUB_REF_TYPE"] == "tag":
-              assert os.environ["GITHUB_REF_NAME"] == "v" + VERSION
+          if os.environ.get("PENX_RELEASE_TAG"):
+              assert os.environ["PENX_RELEASE_TAG"] == "v" + VERSION
           PY
       - name: Install verified build dependencies
         run: |
@@ -134,6 +152,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.release_tag && format('refs/tags/{0}', inputs.release_tag) || github.ref }}
           persist-credentials: false
           fetch-depth: 2
       - uses: actions/setup-python@v7
@@ -145,11 +164,17 @@ jobs:
             requirements.lock.txt
             requirements-build.txt
       - name: Check release tag matches application version
-        if: github.ref_type == 'tag'
+        if: env.PENX_RELEASE_TAG != ''
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          $commit = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'Commit lookup failed' }
+          $tagCommit = gh api "repos/$env:GITHUB_REPOSITORY/commits/$env:PENX_RELEASE_TAG" --jq '.sha'
+          if ($LASTEXITCODE -ne 0 -or $commit -ne $tagCommit) { throw 'Tag checkout mismatch' }
           $env:PYTHONPATH = 'src'
-          python -c "import sys; from penx_app.version import VERSION; assert sys.argv[1] == 'v' + VERSION, f'Release tag {sys.argv[1]} != v{VERSION}'" "$env:GITHUB_REF_NAME"
+          python -c "import sys; from penx_app.version import VERSION; assert sys.argv[1] == 'v' + VERSION, f'Release tag {sys.argv[1]} != v{VERSION}'" "$env:PENX_RELEASE_TAG"
           if ($LASTEXITCODE -ne 0) { throw "Release tag/version mismatch" }
       - name: Resolve version-specific release asset
         shell: pwsh
@@ -269,9 +294,179 @@ jobs:
           Copy-Item linux-assets/PenX-Linux-x86_64.tar.gz, linux-assets/$env:PENX_DEB, linux-assets/SHA256SUMS-Linux.txt release-bundle/linux-assets/
           $env:PYTHONPATH = 'src'
           $manifestRef = $env:GITHUB_REF_NAME
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and $env:GITHUB_REF_TYPE -eq 'branch') {
-            $manifestRef = 'v0.6.1'
+          if ($env:PENX_RELEASE_TAG) { $manifestRef = $env:PENX_RELEASE_TAG }
+          $sourceCommit = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0 -or $sourceCommit -notmatch '^[a-f0-9]{40}
+          python release_supply_chain.py sbom --output release-bundle/PenX-SBOM.json
+          if ($LASTEXITCODE -ne 0) { throw "SBOM generation failed" }
+          python release_supply_chain.py manifest --output release-bundle/PenX-BUILD-MANIFEST.json --sbom release-bundle/PenX-SBOM.json --asset release-bundle/PenX-Windows-x64.zip --asset release-bundle/PenX-Setup-x64.exe --asset release-bundle/linux-assets/PenX-Linux-x86_64.tar.gz --asset release-bundle/linux-assets/$env:PENX_DEB --ref "$manifestRef" --commit "$sourceCommit"
+          if ($LASTEXITCODE -ne 0) { throw "Build manifest generation failed" }
+          $version = python -c "from penx_app.version import VERSION; print(VERSION)"
+          if ($LASTEXITCODE -ne 0) { throw "Version lookup failed" }
+          python release_supply_chain.py verify-release release-bundle --expect-version "$version" --expect-commit "$sourceCommit"
+          if ($LASTEXITCODE -ne 0) { throw "Release bundle verification failed" }
+      # Tagged releases already store the ZIP/quality report permanently.
+      # Keep a short-lived Actions artifact only for manual preview runs.
+      - name: Upload manual workflow artifact
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v7
+        with:
+          name: PenX-Windows-x64
+          path: |
+            PenX-Windows-x64.zip
+            PenX-Setup-x64.exe
+            SHA256SUMS.txt
+            CVE-QUALITY.json
+            release-bundle/PenX-SBOM.json
+            release-bundle/PenX-BUILD-MANIFEST.json
+          if-no-files-found: error
+          retention-days: 3
+      - name: Publish a version-matched tagged release
+        if: env.PENX_RELEASE_TAG != '' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ env.PENX_RELEASE_TAG }}
+          PYTHONPATH: src
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # A maintainer creates the version tag after protected-main CI.
+          # This job does not create or move tags; gh release create rejects
+          # existing releases instead of overwriting their public assets.
+          if ($env:TAG -notmatch '^v\d+\.\d+\.\d+
+            throw "Publishing requires a pre-existing version tag"
           }
+          # Generate a changelog, then prepend clear download guidance to the release body.
+          # GitHub's Assets retain their stable filenames for the in-app updater.
+          $generated = gh api --method POST "repos/$env:GITHUB_REPOSITORY/releases/generate-notes" -f tag_name="$env:TAG" --jq '.body'
+          if ($LASTEXITCODE -ne 0) { throw "Could not generate GitHub release notes" }
+          $guide = Get-Content ".github/RELEASE_DOWNLOAD_GUIDE.md" -Raw -Encoding UTF8
+          if (-not $guide.Contains("penx-download-options-v1")) { throw "Release download guide missing" }
+          # Debian assets have versioned filenames; render their direct link.
+          $guideVersion = python -c "from penx_app.version import VERSION; print(VERSION)"
+          if ($LASTEXITCODE -ne 0 -or $guideVersion -notmatch '^\d+\.\d+\.\d+$') { throw "Invalid guide version" }
+          $guide = $guide.Replace("{{PENX_VERSION}}", $guideVersion)
+          if ($guide.Contains("{{PENX_VERSION}}")) { throw "Unrendered download guide placeholder" }
+          $notesFile = "docs/RELEASE_$($env:TAG.Substring(1))_NOTES.md"
+          if (Test-Path -LiteralPath $notesFile) {
+            $highlights = (Get-Content -LiteralPath $notesFile -Raw -Encoding UTF8).Trim()
+            if (-not $highlights.Contains("NOT SIGNED OFF")) {
+              throw "Version-specific release notes must state field acceptance limits"
+            }
+            $body = $guide.TrimEnd() + [Environment]::NewLine + [Environment]::NewLine +
+                    $highlights + [Environment]::NewLine + [Environment]::NewLine +
+                    "## Automatically generated change list" + [Environment]::NewLine +
+                    ($generated -join [Environment]::NewLine)
+          }
+          else {
+            $body = $guide.TrimEnd() + [Environment]::NewLine + [Environment]::NewLine +
+                    ($generated -join [Environment]::NewLine)
+          }
+          [System.IO.File]::WriteAllText((Join-Path (Get-Location) "RELEASE-NOTES.md"), $body, [System.Text.UTF8Encoding]::new($false))
+          gh release create "$env:TAG" PenX-Windows-x64.zip PenX-Setup-x64.exe SHA256SUMS.txt CVE-QUALITY.json linux-assets/PenX-Linux-x86_64.tar.gz linux-assets/$env:PENX_DEB linux-assets/SHA256SUMS-Linux.txt release-bundle/PenX-SBOM.json release-bundle/PenX-BUILD-MANIFEST.json --verify-tag --title "PenX $env:TAG" --notes-file RELEASE-NOTES.md
+          if ($LASTEXITCODE -ne 0) { throw "GitHub release publication failed" }
+) { throw "Source commit lookup failed" }
+          python release_supply_chain.py sbom --output release-bundle/PenX-SBOM.json
+          if ($LASTEXITCODE -ne 0) { throw "SBOM generation failed" }
+          python release_supply_chain.py manifest --output release-bundle/PenX-BUILD-MANIFEST.json --sbom release-bundle/PenX-SBOM.json --asset release-bundle/PenX-Windows-x64.zip --asset release-bundle/PenX-Setup-x64.exe --asset release-bundle/linux-assets/PenX-Linux-x86_64.tar.gz --asset release-bundle/linux-assets/$env:PENX_DEB --ref "$manifestRef"
+          if ($LASTEXITCODE -ne 0) { throw "Build manifest generation failed" }
+          $version = python -c "from penx_app.version import VERSION; print(VERSION)"
+          if ($LASTEXITCODE -ne 0) { throw "Version lookup failed" }
+          python release_supply_chain.py verify-release release-bundle --expect-version "$version" --expect-commit "$env:GITHUB_SHA"
+          if ($LASTEXITCODE -ne 0) { throw "Release bundle verification failed" }
+      # Tagged releases already store the ZIP/quality report permanently.
+      # Keep a short-lived Actions artifact only for manual preview runs.
+      - name: Upload manual workflow artifact
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v7
+        with:
+          name: PenX-Windows-x64
+          path: |
+            PenX-Windows-x64.zip
+            PenX-Setup-x64.exe
+            SHA256SUMS.txt
+            CVE-QUALITY.json
+            release-bundle/PenX-SBOM.json
+            release-bundle/PenX-BUILD-MANIFEST.json
+          if-no-files-found: error
+          retention-days: 3
+      - name: Publish a version-matched tagged release
+        if: github.ref_type == 'tag' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # A maintainer creates the version tag after protected-main CI.
+          # This job does not create or move tags; gh release create rejects
+          # existing releases instead of overwriting their public assets.
+          if ($env:GITHUB_REF_TYPE -ne 'tag' -or $env:TAG -notmatch '^v\d+\.\d+\.\d+$') {
+            throw "Publishing requires a pre-existing version tag"
+          }
+          # Generate a changelog, then prepend clear download guidance to the release body.
+          # GitHub's Assets retain their stable filenames for the in-app updater.
+          $generated = gh api --method POST "repos/$env:GITHUB_REPOSITORY/releases/generate-notes" -f tag_name="$env:TAG" --jq '.body'
+          if ($LASTEXITCODE -ne 0) { throw "Could not generate GitHub release notes" }
+          $guide = Get-Content ".github/RELEASE_DOWNLOAD_GUIDE.md" -Raw -Encoding UTF8
+          if (-not $guide.Contains("penx-download-options-v1")) { throw "Release download guide missing" }
+          # Debian assets have versioned filenames; render their direct link.
+          $guideVersion = python -c "from penx_app.version import VERSION; print(VERSION)"
+          if ($LASTEXITCODE -ne 0 -or $guideVersion -notmatch '^\d+\.\d+\.\d+$') { throw "Invalid guide version" }
+          $guide = $guide.Replace("{{PENX_VERSION}}", $guideVersion)
+          if ($guide.Contains("{{PENX_VERSION}}")) { throw "Unrendered download guide placeholder" }
+          $notesFile = "docs/RELEASE_$($env:TAG.Substring(1))_NOTES.md"
+          if (Test-Path -LiteralPath $notesFile) {
+            $highlights = (Get-Content -LiteralPath $notesFile -Raw -Encoding UTF8).Trim()
+            if (-not $highlights.Contains("NOT SIGNED OFF")) {
+              throw "Version-specific release notes must state field acceptance limits"
+            }
+            $body = $guide.TrimEnd() + [Environment]::NewLine + [Environment]::NewLine +
+                    $highlights + [Environment]::NewLine + [Environment]::NewLine +
+                    "## Automatically generated change list" + [Environment]::NewLine +
+                    ($generated -join [Environment]::NewLine)
+          }
+          else {
+            $body = $guide.TrimEnd() + [Environment]::NewLine + [Environment]::NewLine +
+                    ($generated -join [Environment]::NewLine)
+          }
+          [System.IO.File]::WriteAllText((Join-Path (Get-Location) "RELEASE-NOTES.md"), $body, [System.Text.UTF8Encoding]::new($false))
+          gh release create "$env:TAG" PenX-Windows-x64.zip PenX-Setup-x64.exe SHA256SUMS.txt CVE-QUALITY.json linux-assets/PenX-Linux-x86_64.tar.gz linux-assets/$env:PENX_DEB linux-assets/SHA256SUMS-Linux.txt release-bundle/PenX-SBOM.json release-bundle/PenX-BUILD-MANIFEST.json --verify-tag --title "PenX $env:TAG" --notes-file RELEASE-NOTES.md
+          if ($LASTEXITCODE -ne 0) { throw "GitHub release publication failed" }
+ -or
+              ($env:GITHUB_REF_TYPE -ne 'tag' -and ($env:GITHUB_EVENT_NAME -ne 'workflow_dispatch' -or $env:GITHUB_REF -ne 'refs/heads/main'))) {
+            throw "Publishing requires a pre-existing version tag"
+          }
+          # Generate a changelog, then prepend clear download guidance to the release body.
+          # GitHub's Assets retain their stable filenames for the in-app updater.
+          $generated = gh api --method POST "repos/$env:GITHUB_REPOSITORY/releases/generate-notes" -f tag_name="$env:TAG" --jq '.body'
+          if ($LASTEXITCODE -ne 0) { throw "Could not generate GitHub release notes" }
+          $guide = Get-Content ".github/RELEASE_DOWNLOAD_GUIDE.md" -Raw -Encoding UTF8
+          if (-not $guide.Contains("penx-download-options-v1")) { throw "Release download guide missing" }
+          # Debian assets have versioned filenames; render their direct link.
+          $guideVersion = python -c "from penx_app.version import VERSION; print(VERSION)"
+          if ($LASTEXITCODE -ne 0 -or $guideVersion -notmatch '^\d+\.\d+\.\d+$') { throw "Invalid guide version" }
+          $guide = $guide.Replace("{{PENX_VERSION}}", $guideVersion)
+          if ($guide.Contains("{{PENX_VERSION}}")) { throw "Unrendered download guide placeholder" }
+          $notesFile = "docs/RELEASE_$($env:TAG.Substring(1))_NOTES.md"
+          if (Test-Path -LiteralPath $notesFile) {
+            $highlights = (Get-Content -LiteralPath $notesFile -Raw -Encoding UTF8).Trim()
+            if (-not $highlights.Contains("NOT SIGNED OFF")) {
+              throw "Version-specific release notes must state field acceptance limits"
+            }
+            $body = $guide.TrimEnd() + [Environment]::NewLine + [Environment]::NewLine +
+                    $highlights + [Environment]::NewLine + [Environment]::NewLine +
+                    "## Automatically generated change list" + [Environment]::NewLine +
+                    ($generated -join [Environment]::NewLine)
+          }
+          else {
+            $body = $guide.TrimEnd() + [Environment]::NewLine + [Environment]::NewLine +
+                    ($generated -join [Environment]::NewLine)
+          }
+          [System.IO.File]::WriteAllText((Join-Path (Get-Location) "RELEASE-NOTES.md"), $body, [System.Text.UTF8Encoding]::new($false))
+          gh release create "$env:TAG" PenX-Windows-x64.zip PenX-Setup-x64.exe SHA256SUMS.txt CVE-QUALITY.json linux-assets/PenX-Linux-x86_64.tar.gz linux-assets/$env:PENX_DEB linux-assets/SHA256SUMS-Linux.txt release-bundle/PenX-SBOM.json release-bundle/PenX-BUILD-MANIFEST.json --verify-tag --title "PenX $env:TAG" --notes-file RELEASE-NOTES.md
+          if ($LASTEXITCODE -ne 0) { throw "GitHub release publication failed" }
+) { throw "Source commit lookup failed" }
           python release_supply_chain.py sbom --output release-bundle/PenX-SBOM.json
           if ($LASTEXITCODE -ne 0) { throw "SBOM generation failed" }
           python release_supply_chain.py manifest --output release-bundle/PenX-BUILD-MANIFEST.json --sbom release-bundle/PenX-SBOM.json --asset release-bundle/PenX-Windows-x64.zip --asset release-bundle/PenX-Setup-x64.exe --asset release-bundle/linux-assets/PenX-Linux-x86_64.tar.gz --asset release-bundle/linux-assets/$env:PENX_DEB --ref "$manifestRef"

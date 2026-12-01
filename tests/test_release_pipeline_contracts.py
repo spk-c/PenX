@@ -41,6 +41,18 @@ class ReleasePipelineContracts(unittest.TestCase):
         self.assertIn("SHA256SUMS.txt", workflow)
         self.assertIn(".github/RELEASE_DOWNLOAD_GUIDE.md", workflow)
 
+    def test_publish_step_has_source_import_path_and_immutable_tag_recovery(self):
+        workflow = RELEASE.read_text(encoding="utf-8")
+        publish = workflow.split("      - name: Publish a version-matched tagged release", 1)[1]
+        self.assertIn("PYTHONPATH: src", publish)
+        self.assertIn('release_tag:', workflow)
+        self.assertIn("refs/heads/main", workflow)
+        self.assertIn("refs/tags/{0}", workflow)
+        self.assertIn('--commit "$sourceCommit"', workflow)
+        self.assertIn('--expect-commit "$sourceCommit"', workflow)
+        self.assertIn("--verify-tag", publish)
+        self.assertNotIn("--force", publish)
+
     def test_required_checks_remain_in_main_ci(self):
         workflow = CI.read_text(encoding="utf-8")
         self.assertIn("pull_request:", workflow)
