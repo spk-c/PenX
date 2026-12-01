@@ -30,12 +30,16 @@ class OneTimeReleaseContractTests(unittest.TestCase):
         self.assertIn("    tags:\n      - 'v*'", header)
         self.assertNotIn("    branches:\n      - main", header)
         self.assertNotIn("    paths:", header)
-        self.assertNotIn("refs/heads/main", workflow)
+        self.assertIn("refs/heads/main", workflow)
+        self.assertIn('[[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" == refs/heads/main ]]', workflow)
+        self.assertIn("if: env.PENX_RELEASE_TAG != '' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')", workflow)
+        self.assertIn("refs/tags/{0}", workflow)
+        self.assertIn('[[ "$commit" == "$tag_commit" ]]', workflow)
         self.assertNotIn("repos/$env:GITHUB_REPOSITORY/git/refs", workflow)
         self.assertNotIn("Verify one-time main release authorization", workflow)
         self.assertIn("Publishing requires a pre-existing version tag", workflow)
         self.assertIn("Verify tagged commit is part of protected main history", workflow)
-        self.assertIn("compare/$GITHUB_SHA...main", workflow)
+        self.assertIn("compare/$commit...main", workflow)
         self.assertIn("ahead|identical", workflow)
         self.assertEqual(workflow.count("fetch-depth: 2"), 2)
 
@@ -45,7 +49,7 @@ class OneTimeReleaseContractTests(unittest.TestCase):
             workflow.index("python release_supply_chain.py verify-release release-bundle"),
             workflow.index("- name: Publish a version-matched tagged release"),
         )
-        self.assertIn('--expect-commit "$env:GITHUB_SHA"', workflow)
+        self.assertIn('--expect-commit "$sourceCommit"', workflow)
         self.assertIn("--verify-tag", workflow)
         self.assertIn("NOT SIGNED OFF", (
             ROOT / "docs" / "RELEASE_0.6.1_NOTES.md"
