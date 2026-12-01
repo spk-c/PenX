@@ -162,8 +162,8 @@ def _extract_dmarc_policy(text: str):
     return policy if policy in ("none", "quarantine", "reject") else None
 
 
-def _posture_mx(resolver, host: str, diagnostics: list):
-    texts, err = _posture_resolve(resolver, host, "MX")
+def _posture_mx(lookup, host: str, diagnostics: list):
+    texts, err = lookup(host, "MX")
     if err is not None:
         return _resolver_failure(err)
     values, omitted, truncated = _bound_posture_values(texts)
@@ -176,8 +176,8 @@ def _posture_mx(resolver, host: str, diagnostics: list):
                            values=values)
 
 
-def _posture_spf(resolver, host: str, diagnostics: list):
-    texts, err = _posture_resolve(resolver, host, "TXT")
+def _posture_spf(lookup, host: str, diagnostics: list):
+    texts, err = lookup(host, "TXT")
     if err is not None:
         return _resolver_failure(err)
     spf = [t for t in texts if re.match(r"^v=spf1(?:\s|$)", t, re.I)]
@@ -207,8 +207,8 @@ def _posture_spf(resolver, host: str, diagnostics: list):
                            values=values, reason="no default-refuse mechanism")
 
 
-def _posture_dmarc(resolver, host: str, diagnostics: list):
-    texts, err = _posture_resolve(resolver, "_dmarc." + host, "TXT")
+def _posture_dmarc(lookup, host: str, diagnostics: list):
+    texts, err = lookup("_dmarc." + host, "TXT")
     if err is not None:
         return _resolver_failure(err)
     dmarc = [t for t in texts if re.match(r"^v\s*=\s*dmarc1(?:\s|;|$)", t, re.I)]
@@ -229,8 +229,8 @@ def _posture_dmarc(resolver, host: str, diagnostics: list):
                            values=values)
 
 
-def _posture_mta_sts(resolver, host: str, diagnostics: list):
-    texts, err = _posture_resolve(resolver, "_mta-sts." + host, "TXT")
+def _posture_mta_sts(lookup, host: str, diagnostics: list):
+    texts, err = lookup("_mta-sts." + host, "TXT")
     if err is not None:
         return _resolver_failure(err)
     mta = [t for t in texts if t.lower().startswith("v=mta-sts")]
@@ -244,8 +244,8 @@ def _posture_mta_sts(resolver, host: str, diagnostics: list):
                            values=values)
 
 
-def _posture_caa(resolver, host: str, diagnostics: list):
-    texts, err = _posture_resolve(resolver, host, "CAA")
+def _posture_caa(lookup, host: str, diagnostics: list):
+    texts, err = lookup(host, "CAA")
     if err is not None:
         return _resolver_failure(err)
     values, omitted, truncated = _bound_posture_values(texts)
@@ -258,7 +258,7 @@ def _posture_caa(resolver, host: str, diagnostics: list):
                            values=values)
 
 
-def _posture_dkim(resolver, host: str, selectors, diagnostics: list):
+def _posture_dkim(lookup, host: str, selectors, diagnostics: list):
     selectors = list(selectors)
     if not selectors:
         return _posture_record(_STATE_UNKNOWN, evidence=False, count=0, values=[],
@@ -266,7 +266,7 @@ def _posture_dkim(resolver, host: str, selectors, diagnostics: list):
     texts, error_names = [], []
     for selector in selectors:
         # Only explicitly provided selectors are queried; nothing is guessed.
-        record, err = _posture_resolve(resolver, f"{selector}._domainkey.{host}", "TXT")
+        record, err = lookup(f"{selector}._domainkey.{host}", "TXT")
         if err is not None:
             error_names.append(err)
         else:
@@ -284,8 +284,8 @@ def _posture_dkim(resolver, host: str, selectors, diagnostics: list):
                            evidence=False, count=0, values=[], reason=reason)
 
 
-def _posture_dnssec(resolver, host: str, diagnostics: list):
-    texts, err = _posture_resolve(resolver, host, "DNSKEY")
+def _posture_dnssec(lookup, host: str, diagnostics: list):
+    texts, err = lookup(host, "DNSKEY")
     if err is not None:
         return _resolver_failure(err)
     values, omitted, truncated = _bound_posture_values(texts)
@@ -298,7 +298,8 @@ def _posture_dnssec(resolver, host: str, diagnostics: list):
                            values=values)
 
 
-def dns_email_posture(host: str, *, resolver=None, dkim_selectors=()) -> dict:
+def dns_email_posture(host: str, *, resolver=None, dkim_selectors=(),
+                      before_lookup=None) -> dict:
     """Read-only DNS/email-domain posture report for an authorized domain.
 
     Parses MX, SPF, DMARC, CAA, DKIM (explicit selectors only), MTA-STS and the
@@ -310,7 +311,9 @@ def dns_email_posture(host: str, *, resolver=None, dkim_selectors=()) -> dict:
     The caller must enforce domain authorization before invoking this helper.
     At most eight explicit selectors and six fixed lookups are allowed; each
     resolver call has a five-second lifetime. DNSKEY presence is not proof
-    of a validated DNSSEC chain. SPF and DMARC are local policy hints, not
+    of a validated DNSSEC chain. An optional before_lookup callback runs before
+    each resolver call; its exceptions propagate without becoming DNS errors.
+    SPF and DMARC are local policy hints, not
     end-to-end mail authentication validation.
     """
     host = _host(host)
@@ -332,15 +335,20 @@ def dns_email_posture(host: str, *, resolver=None, dkim_selectors=()) -> dict:
         except ImportError:
             raise ValueError("dnspython is required for DNS posture analysis.") from None
         resolver = dns.resolver.resolve
+    def lookup(name, rrtype):
+        if before_lookup is not None:
+            before_lookup()
+        return _posture_resolve(resolver, name, rrtype)
+
     diagnostics: list = []
     records = {
-        "mx": _posture_mx(resolver, host, diagnostics),
-        "spf": _posture_spf(resolver, host, diagnostics),
-        "dmarc": _posture_dmarc(resolver, host, diagnostics),
-        "mta_sts": _posture_mta_sts(resolver, host, diagnostics),
-        "caa": _posture_caa(resolver, host, diagnostics),
-        "dkim": _posture_dkim(resolver, host, dkim_selectors, diagnostics),
-        "dnssec": _posture_dnssec(resolver, host, diagnostics),
+        "mx": _posture_mx(lookup, host, diagnostics),
+        "spf": _posture_spf(lookup, host, diagnostics),
+        "dmarc": _posture_dmarc(lookup, host, diagnostics),
+        "mta_sts": _posture_mta_sts(lookup, host, diagnostics),
+        "caa": _posture_caa(lookup, host, diagnostics),
+        "dkim": _posture_dkim(lookup, host, dkim_selectors, diagnostics),
+        "dnssec": _posture_dnssec(lookup, host, diagnostics),
     }
     summary = {
         "missing": sum(1 for r in records.values() if r["state"] == _STATE_MISSING),

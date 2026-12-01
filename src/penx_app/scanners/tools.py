@@ -630,16 +630,33 @@ def run_dns_email_posture(target: str, *, cancel_event=None) -> str:
         return ScannerOutput('[!] DNS email posture: ' + str(exc),
                              status="FAILED", evidence=False, reason="error")
     try:
-        project_rate_before_io(cancel_event)
         from penx_app.scanners.passive_recon import dns_email_posture
-        report = dns_email_posture(host)
+
+        def before_lookup():
+            if cancel_event is not None and cancel_event.is_set():
+                raise InterruptedError('DNS email posture cancelled before lookup.')
+            project_rate_before_io(cancel_event)
+
+        report = dns_email_posture(host, before_lookup=before_lookup)
+    except ProjectScopeDenied:
+        raise
+    except InterruptedError:
+        return ScannerOutput('[!] DNS email posture cancelled.',
+                             status="PARTIAL", evidence=False, reason="cancelled")
     except ValueError as exc:
         return ScannerOutput('[!] DNS email posture: ' + str(exc),
                              status="FAILED", evidence=False, reason="error")
+    cancelled = _cancelled_after_io(cancel_event)
+    if cancelled is not None:
+        return cancelled
+    unknown = sum(report['records'][key]['state'] == 'unknown'
+                  for key in ('mx', 'spf', 'dmarc', 'mta_sts', 'caa', 'dnssec'))
+    status = 'FAILED' if unknown == 6 else 'PARTIAL' if unknown else 'COMPLETE'
+    reason = {'FAILED': 'error', 'PARTIAL': 'partial', 'COMPLETE': None}[status]
     return ScannerOutput('\n'.join(_format_email_posture(report)),
-                         status="COMPLETE",
+                         status=status,
                          evidence=bool(report['summary']['evidence']),
-                         reason=None)
+                         reason=reason)
 
 
 def run_nikto(target: str, *, cancel_event=None) -> str:

@@ -18,6 +18,7 @@ from contextlib import ExitStack
 from unittest.mock import patch
 
 from penx_app.scanners import passive_recon
+from penx_app.application.project_dispatch import ProjectScopeDenied
 from penx_app.scanners.tools import (
     TOOLS_MENU,
     run_dns_email_posture,
@@ -106,6 +107,51 @@ class DnsEmailPostureRunnerTests(unittest.TestCase):
             result = run_dns_email_posture("example.test")
         self.assertEqual(result.status, "COMPLETE")
         self.assertFalse(result.evidence)
+
+    def test_each_dns_lookup_has_its_own_guard(self):
+        order = []
+
+        def guard(_cancel_event):
+            order.append("guard")
+
+        def lookup(*args, **kwargs):
+            order.append("lookup")
+            return []
+
+        with patch("penx_app.scanners.tools.project_rate_before_io", side_effect=guard), \
+                patch("dns.resolver.resolve", side_effect=lookup):
+            result = run_dns_email_posture("example.test")
+        self.assertEqual(order, ["guard", "lookup"] * 6)
+        self.assertEqual(result.status, "COMPLETE")
+
+    def test_revoked_authorization_stops_remaining_dns_lookups(self):
+        with patch("penx_app.scanners.tools.project_rate_before_io",
+                   side_effect=[None, ProjectScopeDenied("revoked")]), \
+                patch("dns.resolver.resolve", return_value=[]) as resolver:
+            with self.assertRaises(ProjectScopeDenied):
+                run_dns_email_posture("example.test")
+        self.assertEqual(resolver.call_count, 1)
+
+    def test_cancellation_between_dns_lookups_stops_collection(self):
+        token = threading.Event()
+
+        def lookup(*args, **kwargs):
+            token.set()
+            return []
+
+        with patch("dns.resolver.resolve", side_effect=lookup) as resolver:
+            result = run_dns_email_posture("example.test", cancel_event=token)
+        self.assertEqual(resolver.call_count, 1)
+        self.assertEqual(result.status, "PARTIAL")
+        self.assertEqual(result.reason, "cancelled")
+
+    def test_resolver_failure_is_not_complete(self):
+        import dns.exception
+        with patch("dns.resolver.resolve", side_effect=dns.exception.Timeout()):
+            result = run_dns_email_posture("example.test")
+        self.assertEqual(result.status, "FAILED")
+        self.assertFalse(result.evidence)
+        self.assertEqual(result.reason, "error")
 
     def test_subnet_target_is_scope_denied(self):
         result = run_dns_email_posture("192.0.2.0/24")
