@@ -1,5 +1,7 @@
 # Distributing PenX: GitHub, WinGet, Scoop and PyPI
 
+**Source version:** v0.6.2 is a source-only release candidate. Until publication succeeds, the verified downloads and draft package-manager pins below remain on v0.6.1.
+
 **Latest published release:** [PenX v0.6.1](https://github.com/spk-c/PenX/releases/tag/v0.6.1) (10 November 2026), from immutable commit `897c18811110dcef5d35eca08886c7d958afaa94`. The [release workflow](https://github.com/spk-c/PenX/actions/runs/42865524891) successfully built and verified Windows/Linux binaries, imported frozen dependency versions and checksum/SBOM/build-manifest integrity.
 
 | Platform | File | Verified SHA-256 |
