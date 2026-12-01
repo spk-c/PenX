@@ -19,8 +19,10 @@ from penx_app.scanners.project_rate import ProjectRateLimiter
 # These audited adapters do not traverse a remote HTTP redirect and never
 # expand beyond the approved target. Reject other adapters until their
 # external process/redirect behavior is proven. Existing standalone scans
-# are unaffected.
-PROJECT_SAFE_SCANNERS = frozenset({'4', '5', '8', 'd'})
+# are unaffected. 'p' is read-only DNS/email posture: it sends no mail, never
+# guesses DKIM selectors, never discovers subdomains, and never connects to
+# the assessed host, so it carries the same trust class as '5' (DNS).
+PROJECT_SAFE_SCANNERS = frozenset({'4', '5', '8', 'd', 'p'})
 # Explicit inventory of currently disabled project-bound adapters. Adding a
 # scanner to the tools menu must require a deliberate review decision instead
 # of quietly making it accessible under persistent project authorization.

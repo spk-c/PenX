@@ -15,6 +15,7 @@ SCANNER_GUIDANCE = {
     's': 'Subfinder: queries passive sources for subdomains; discoveries are not scanned automatically.',
     'c': 'Katana: follows bounded same-host links; crawling generates web requests.',
     'd': 'TLS: contacts the endpoint to inspect its certificate and handshake.',
+    'p': 'DNS email posture: reads MX, SPF, DMARC, MTA-STS, CAA, DKIM and DNSSEC records; read-only, no mail sent.',
 }
 
 GOALS = {

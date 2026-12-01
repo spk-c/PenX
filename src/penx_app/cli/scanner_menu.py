@@ -37,7 +37,7 @@ def interactive_tool_run(target: str, *, menu: dict, formatter) -> str | ReconCh
         print(f'  [{key}] {name}')
     print('  [a] Standard Scan (1-5)')
     print('  [n] Standard Scan + Nikto (1-6)')
-    print('  [x] Full Scan (original 12 tools; endpoint mapping requires explicit [e])')
+    print('  [x] Full Scan (all tools; endpoint mapping requires explicit [e])')
     show_back()
     choice = navigation_input('\nChoice(s), e.g. 0, 1 2 4, a, n, x: ').strip().lower()
     if any(is_back(item) and item != "0" for item in choice.replace(",", " ").split()):

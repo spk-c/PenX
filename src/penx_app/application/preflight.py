@@ -62,7 +62,7 @@ _DISPLAY = {
     '1': 'Nmap', '2': 'WHOIS', '3': 'WhatWeb', '4': 'HTTP headers',
     '5': 'DNS', '6': 'Nikto', '7': 'Nuclei', '8': 'HTTPx',
     '9': 'FFuf', 'e': 'Endpoint mapping', 's': 'Subfinder',
-    'c': 'Katana', 'd': 'TLS check',
+    'c': 'Katana', 'd': 'TLS check', 'p': 'DNS email posture',
 }
 
 _BUILTIN_NOTE = 'available (Python stdlib, no external binary)'
@@ -210,6 +210,8 @@ def scanner_availability(key: str) -> ScannerAvailability:
         return _library('e', 'requests', 'requests')
     if key == 'd':
         return _builtin('d')
+    if key == 'p':
+        return _library('p', 'dns', 'dnspython')
     if key == '7':
         return _nuclei()
     return _go_tool(key)

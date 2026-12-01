@@ -20,7 +20,7 @@ from penx_app.scanners.registry import SCANNERS
 
 class ScannerConfigurationTests(unittest.TestCase):
     def test_timeout_for_every_registry_scanner(self):
-        for key in ('1', '2', '3', '4', '5', '6', '7', '8', '9', 'e', 's', 'c', 'd'):
+        for key in ('1', '2', '3', '4', '5', '6', '7', '8', '9', 'e', 's', 'c', 'd', 'p'):
             for timeout in (30, 900):
                 self.assertEqual(Config.from_dict(Config(key, timeout).to_dict()), Config(key, timeout))
         for value in (True, 29, 901, '60'):
