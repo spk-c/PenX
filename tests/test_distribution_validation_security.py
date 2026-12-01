@@ -32,7 +32,7 @@ class DistributionValidationSecurityTests(unittest.TestCase):
         self.scoop_path = self.root / "packaging" / "scoop" / "penx.json"
         self.winget_path = (
             self.root / "packaging" / "winget" / "manifests" / "s"
-            / "SLP-DEV1" / "PenX" / "0.6.1"
+            / "SLP-DEV1" / "PenX" / "0.6.2"
             / "SLP-DEV1.PenX.installer.yaml"
         )
         self.winget_version_dir = self.winget_path.parent
@@ -99,10 +99,22 @@ class DistributionValidationSecurityTests(unittest.TestCase):
     def test_optimized_python_rejects_changed_winget_hash(self):
         content = self.winget_path.read_text(encoding="utf-8")
         content = content.replace(
-            "A99922E88A3A3C83B12BF017B7BAE3EBA68C8313BD547D58087AA53C383E602A",
+            "986410F98C6A0AFC136504C855C4E12639321BF5250F48430AAFCD16256AD84B",
             "0" * 64,
         )
         self.winget_path.write_text(content, encoding="utf-8")
+        result = self.check(optimized=True)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("WinGet installer SHA-256 mismatch", result.stderr)
+
+    def test_optimized_python_rejects_changed_previous_winget_hash(self):
+        previous = self.winget_path.parent.parent / "0.6.1" / self.winget_path.name
+        content = previous.read_text(encoding="utf-8")
+        tampered = content.replace(
+            "A99922E88A3A3C83B12BF017B7BAE3EBA68C8313BD547D58087AA53C383E602A", "0" * 64,
+        )
+        self.assertNotEqual(tampered, content)
+        previous.write_text(tampered, encoding="utf-8")
         result = self.check(optimized=True)
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn("WinGet installer SHA-256 mismatch", result.stderr)
@@ -197,7 +209,7 @@ class DistributionValidationSecurityTests(unittest.TestCase):
     def test_optimized_python_rejects_wrong_package_version(self):
         self._patch_winget(
             self.winget_root_path,
-            "PackageVersion: 0.6.1",
+            "PackageVersion: 0.6.2",
             "PackageVersion: 0.9.9",
         )
         result = self.check(optimized=True)
@@ -257,7 +269,7 @@ class DistributionValidationSecurityTests(unittest.TestCase):
     def test_optimized_python_rejects_wrong_installer_url(self):
         self._patch_winget(
             self.winget_path,
-            "InstallerUrl: https://github.com/spk-c/PenX/releases/download/v0.6.1/PenX-Setup-x64.exe",
+            "InstallerUrl: https://github.com/spk-c/PenX/releases/download/v0.6.2/PenX-Setup-x64.exe",
             "InstallerUrl: https://example.invalid/untrusted-penx.zip",
         )
         result = self.check(optimized=True)
@@ -282,8 +294,8 @@ class DistributionValidationSecurityTests(unittest.TestCase):
 
     def test_optimized_python_rejects_duplicate_scoop_keys(self):
         content = self.scoop_path.read_text(encoding="utf-8")
-        self.scoop_path.write_text(content.replace('"version": "0.6.1",',
-            '"version": "0.0.0", "version": "0.6.1",'), encoding="utf-8")
+        self.scoop_path.write_text(content.replace('"version": "0.6.2",',
+            '"version": "0.0.0", "version": "0.6.2",'), encoding="utf-8")
         result = self.check(optimized=True)
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn("Duplicate Scoop manifest key", result.stderr)

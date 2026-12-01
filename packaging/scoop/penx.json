@@ -1,12 +1,12 @@
 {
-  "version": "0.6.1",
+  "version": "0.6.2",
   "description": "Cross-platform security reconnaissance with local AI and evidence-based reports (authorized targets only)",
   "homepage": "https://github.com/spk-c/PenX",
   "license": "MIT",
   "architecture": {
     "64bit": {
-      "url": "https://github.com/spk-c/PenX/releases/download/v0.6.1/PenX-Windows-x64.zip",
-      "hash": "5d37fbc3d50e524d8335cb9b3b8ca5c8191d4e6216fb574ba009f2454d626e44"
+      "url": "https://github.com/spk-c/PenX/releases/download/v0.6.2/PenX-Windows-x64.zip",
+      "hash": "dbe9378594131f6aaf70d44d4b212f701c819472d4ed0574b8c11dbee940f716"
     }
   },
   "pre_install": "if (!(Test-Path \"$dir\\PenX\\.env\")) { Copy-Item \"$dir\\PenX\\.env.example\" \"$dir\\PenX\\.env\" }",
