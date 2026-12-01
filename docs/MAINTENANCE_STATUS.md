@@ -1,21 +1,19 @@
 # PenX — maintenance and release status
 
-**Source version:** v0.6.2 is a release candidate; publication is pending. The published v0.6.1 assets and their verified hashes below remain current until the tagged build succeeds.
+## Current release: v0.6.2 (1 December 2026)
 
-## Current release: v0.6.1 (10 November 2026)
+**Published:** [PenX v0.6.2](https://github.com/spk-c/PenX/releases/tag/v0.6.2) from immutable commit [`aa9bba8`](https://github.com/spk-c/PenX/commit/aa9bba8e3e37c19efc3516f72d82ee868b5d5829). The [authorized Windows/Linux release workflow](https://github.com/spk-c/PenX/actions/runs/46657006206) passed all Linux/Kali, Windows installer, bundled dependency, offline regression, SHA-256, SBOM and build-manifest checks before publication.
 
-**Published:** [PenX v0.6.1](https://github.com/spk-c/PenX/releases/tag/v0.6.1) from immutable commit [`897c1881`](https://github.com/spk-c/PenX/commit/897c18811110dcef5d35eca08886c7d958afaa94). The [authorized Windows/Linux release workflow](https://github.com/spk-c/PenX/actions/runs/42865524891) passed all Linux/Kali, Windows installer, bundled dependency, offline regression, SHA-256, SBOM and build-manifest checks before publication.
+**Published assets:** Windows installer `PenX-Setup-x64.exe`, portable ZIP `PenX-Windows-x64.zip`, Debian `penx_0.6.2_amd64.deb`, Linux `PenX-Linux-x86_64.tar.gz`, two checksum files, SBOM, build manifest and CVE quality fixture. SHA-256 digests below are from the published GitHub release assets.
 
-**Published assets:** Windows installer `PenX-Setup-x64.exe`, portable ZIP `PenX-Windows-x64.zip`, Debian `penx_0.6.1_amd64.deb`, Linux `PenX-Linux-x86_64.tar.gz`, two checksum files, SBOM, build manifest and CVE quality fixture. SHA-256 digests below are from the published GitHub release assets.
+- **Windows ZIP SHA-256:** `dbe9378594131f6aaf70d44d4b212f701c819472d4ed0574b8c11dbee940f716`
+- **Windows installer SHA-256:** `986410f98c6a0afc136504c855c4e12639321bf5250f48430aafcd16256ad84b`
+- **Linux Debian SHA-256:** `df9e874ad663c4e00e9e12c00d6d2524130e26e585918cbacb6d1995dcc034f4`
+- **Linux TAR.GZ SHA-256:** `56a78329797bfc5253fe2657e2466b3532e5959847e1983b34bab967f034960d`
 
-- **Windows ZIP SHA-256:** `5d37fbc3d50e524d8335cb9b3b8ca5c8191d4e6216fb574ba009f2454d626e44`
-- **Windows installer SHA-256:** `a99922e88a3a3c83b12bf017b7bae3eba68c8313bd547d58087aa53c383e602a`
-- **Linux Debian SHA-256:** `e5549c9fcbe46d5bcfbf8e40c18312c973512bcfcb78278af2842ba8b7c4a801`
-- **Linux TAR.GZ SHA-256:** `1faab42155e1dc706d2723e5e9303e3664ac850680c07388ca6d21605c6453d0`
+**Security:** v0.6.2 packages dnspython 2.9.2, certifi 2026.10.23 and Pillow 13.0.0 (source installs require Python 3.11–3.13). The historical [v0.6.0](https://github.com/spk-c/PenX/releases/tag/v0.6.0) downloads are **unpatched** and must not be presented as the security update.
 
-**Security:** v0.6.1 packages dnspython 2.9.2, certifi 2026.10.23 and Pillow 13.0.0 (source installs require Python 3.11–3.13). The historical [v0.6.0](https://github.com/spk-c/PenX/releases/tag/v0.6.0) downloads are **unpatched** and must not be presented as the security update.
-
-**Package-manager status:** versioned Scoop and WinGet manifests are **drafts**, not submissions to community registries. The current drafts pin the verified v0.6.1 Windows ZIP; the retained v0.6.0 WinGet draft is historical and must not be used as the security update. No signed installer is claimed: the release manifest records `signing.scheme: none`.
+**Package-manager status:** versioned Scoop and WinGet manifests are **drafts**, not submissions to community registries. The current drafts pin the verified v0.6.2 Windows ZIP and installer; the retained v0.6.0 WinGet draft is historical and must not be used as the security update. No signed installer is claimed: the release manifest records `signing.scheme: none`.
 
 **Field acceptance: NOT SIGNED OFF.** Real Windows/Npcap/UAC, production upgrades/rollback, database recovery and visual report audits are still independent gates. The 36-item roadmap [#123](https://github.com/spk-c/PenX/issues/123) was closed as an **administrative tracker**, not completed; see [ROADMAP.md](ROADMAP.md) for remaining milestones.
 
@@ -42,7 +40,7 @@
 - **CI:** Every pull request and `main` push runs Linux **and** Windows offline regression checks. `release/*` PRs additionally run the Windows packaged installer smoke tests; tagged releases run the dedicated Windows/Linux release pipeline. These automated checks are not independent hardware/field sign-off. Physical Windows/Npcap scanner and backup/recovery field acceptance remains manual and unsigned.
 - **Documentation:** `docs/REFACTOR_ACCEPTANCE.md` was intentionally deleted in [#79](https://github.com/spk-c/PenX/pull/79); [FIELD_ACCEPTANCE.md](FIELD_ACCEPTANCE.md) is now the single operator field acceptance checklist. Historical refactor, audit and release notes are available through Git history, merged pull requests and tagged [GitHub Releases](https://github.com/spk-c/PenX/releases), rather than duplicated in current public documentation.
 - **Branches:** The original 17 stale topic branches were removed on 22 October 2026. New temporary feature/release branches may appear while PRs are being reviewed. The [branch-prune helper](../scripts/prune_merged_github_branches.ps1) requires explicit `-Apply`, validates merged or ancestor status and live SHA, and leaves `main` untouched. GitHub's delete-ref API has no atomic SHA lease; avoid concurrent pushes during cleanup.
-- **Mirrors and packaging:** Optional `.gitlab-ci.yml` and GitLab release/triage scripts are retained for the mirror. The WinGet drafts for v0.6.0 and v0.6.1 are both retained in the working tree; v0.6.1 is the current supported security rebuild. Do not mistake manifests for public registry availability.
+- **Mirrors and packaging:** Optional `.gitlab-ci.yml` and GitLab release/triage scripts are retained for the mirror. WinGet drafts for v0.6.0, v0.6.1 and v0.6.2 are retained; v0.6.2 is the current release. Native v0.6.2 package-manager lifecycle acceptance remains pending. Do not mistake manifests for public registry availability.
 
 ## Dependency-review prerequisite
 
@@ -50,9 +48,9 @@ The hash-locked Python vulnerability audit runs independently of PR dependency r
 
 ## Next release checklist
 
-1. For the **next version after v0.6.1**, update application, packaging and installer versions plus reviewed release notes together. The v0.6.1 one-time main-push authorization is historical and must **not** be reused; do not move existing tags.
+1. For the **next version after v0.6.2**, update application, packaging and installer versions plus reviewed release notes together. The v0.6.1 one-time main-push authorization is historical and must **not** be reused; do not move existing tags.
 2. Use a protected `release/*` PR, confirm successful Linux/Windows packaged-app, Security and applicable path-filtered package checks, then the exact `main` post-merge CI.
-3. After the reviewed source commit passes required CI, explicitly authorize the **new** release tag and verify the existing tagged-release pipeline is valid for that version. Publish and verify Windows/Linux assets, both SHA-256 files, manifest and SBOM; never recreate/move the v0.6.1 tag.
+3. After the reviewed source commit passes required CI, explicitly authorize the **new** release tag and verify the existing tagged-release pipeline is valid for that version. Publish and verify Windows/Linux assets, both SHA-256 files, manifest and SBOM; never recreate or move an existing release tag.
 4. Only **after the next version's assets exist**, update WinGet/Scoop draft manifests and public documentation to verified URLs and checksums. Keep Windows/Npcap, installer upgrade/rollback, database recovery and visual report field acceptance explicitly **NOT SIGNED OFF** until supported by independent operator evidence.
 
 No production scanner targets, private credentials or customer databases are required for documentation/CI maintenance.

@@ -1,17 +1,15 @@
 # Distributing PenX: GitHub, WinGet, Scoop and PyPI
 
-**Source version:** v0.6.2 is a source-only release candidate. Until publication succeeds, the verified downloads and draft package-manager pins below remain on v0.6.1.
-
-**Latest published release:** [PenX v0.6.1](https://github.com/spk-c/PenX/releases/tag/v0.6.1) (10 November 2026), from immutable commit `897c18811110dcef5d35eca08886c7d958afaa94`. The [release workflow](https://github.com/spk-c/PenX/actions/runs/42865524891) successfully built and verified Windows/Linux binaries, imported frozen dependency versions and checksum/SBOM/build-manifest integrity.
+**Latest published release:** [PenX v0.6.2](https://github.com/spk-c/PenX/releases/tag/v0.6.2) (1 December 2026), from immutable commit `aa9bba8e3e37c19efc3516f72d82ee868b5d5829`. The [release workflow](https://github.com/spk-c/PenX/actions/runs/46657006206) successfully built and verified Windows/Linux binaries, imported frozen dependency versions and checksum/SBOM/build-manifest integrity.
 
 | Platform | File | Verified SHA-256 |
 | --- | --- | --- |
-| Windows installer | `PenX-Setup-x64.exe` | `a99922e88a3a3c83b12bf017b7bae3eba68c8313bd547d58087aa53c383e602a` |
-| Windows portable | `PenX-Windows-x64.zip` | `5d37fbc3d50e524d8335cb9b3b8ca5c8191d4e6216fb574ba009f2454d626e44` |
-| Linux Debian amd64 | `penx_0.6.1_amd64.deb` | `e5549c9fcbe46d5bcfbf8e40c18312c973512bcfcb78278af2842ba8b7c4a801` |
-| Linux portable x86-64 | `PenX-Linux-x86_64.tar.gz` | `1faab42155e1dc706d2723e5e9303e3664ac850680c07388ca6d21605c6453d0` |
+| Windows installer | `PenX-Setup-x64.exe` | `986410f98c6a0afc136504c855c4e12639321bf5250f48430aafcd16256ad84b` |
+| Windows portable | `PenX-Windows-x64.zip` | `dbe9378594131f6aaf70d44d4b212f701c819472d4ed0574b8c11dbee940f716` |
+| Linux Debian amd64 | `penx_0.6.2_amd64.deb` | `df9e874ad663c4e00e9e12c00d6d2524130e26e585918cbacb6d1995dcc034f4` |
+| Linux portable x86-64 | `PenX-Linux-x86_64.tar.gz` | `56a78329797bfc5253fe2657e2466b3532e5959847e1983b34bab967f034960d` |
 
-**Package-manager status:** Scoop and WinGet are **drafts** pinned to the released v0.6.1 ZIP and per-user installer respectively. Independent Windows/Npcap/installer upgrades, real database recovery, visual reports and signed installer acceptance remain **NOT SIGNED OFF**.
+**Package-manager status:** Scoop and WinGet are **drafts** pinned to the released v0.6.2 ZIP and per-user installer respectively. Independent Windows/Npcap/installer upgrades, real database recovery, visual reports and signed installer acceptance remain **NOT SIGNED OFF**.
 
 The historical [v0.6.0 release](https://github.com/spk-c/PenX/releases/tag/v0.6.0) contains unpatched dependencies and is not the current security release. No package has been published to PyPI or npm.
 
@@ -46,10 +44,10 @@ both `SHA256SUMS*.txt` files, the manifest, and the SBOM in one directory
 
 ```powershell
 python release_supply_chain.py verify-release <bundle-directory>
-# For the published v0.6.1 bundle from a newer checkout, use its own lockfile:
-$releaseCommit = '897c18811110dcef5d35eca08886c7d958afaa94'
-git show "${releaseCommit}:requirements.lock.txt" | Set-Content -Encoding utf8 -LiteralPath v0.6.1.requirements.lock.txt
-python release_supply_chain.py verify-release <bundle-directory> --expect-version 0.6.1 --expect-commit $releaseCommit --lockfile v0.6.1.requirements.lock.txt
+# For the published v0.6.2 bundle from a newer checkout, use its own lockfile:
+$releaseCommit = 'aa9bba8e3e37c19efc3516f72d82ee868b5d5829'
+git show "${releaseCommit}:requirements.lock.txt" | Set-Content -Encoding utf8 -LiteralPath v0.6.2.requirements.lock.txt
+python release_supply_chain.py verify-release <bundle-directory> --expect-version 0.6.2 --expect-commit $releaseCommit --lockfile v0.6.2.requirements.lock.txt
 ```
 
 Exit code 0 means every check passed; 1 means at least one check failed;
@@ -67,6 +65,8 @@ the in-app updater is unaffected and still uses only the stable
 `PenX-Setup-x64.exe` + `SHA256SUMS.txt` pair.
 
 ## WinGet (community repository)
+
+The v0.6.2 WinGet and Scoop drafts use the published asset digests. Native v0.6.2 schema, upgrade, uninstall and data-preservation acceptance is pending; the November 26 evidence below applies to older versions only.
 
 The WinGet draft uses the per-user Inno installer. Its binaries live under
 `%LOCALAPPDATA%\Programs\PenX` and its writable state lives under
@@ -151,7 +151,7 @@ with user consent. Neither local AI models nor scanner binaries are bundled.
 
 ## Optional Windows Authenticode signing and verification (P1 #190)
 
-**Current v0.6.1 is UNSIGNED.** Its published build manifest explicitly
+**Current v0.6.2 is UNSIGNED.** Its published build manifest explicitly
 contains `"signing": {"scheme": "none"}`. No new signature, package release
 or community registry submission is created by this verification helper.
 A SHA-256 match alone is not signer authentication.

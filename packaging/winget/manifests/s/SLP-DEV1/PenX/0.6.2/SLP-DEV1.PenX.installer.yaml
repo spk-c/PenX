@@ -1,0 +1,12 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.10.0.schema.json
+PackageIdentifier: SLP-DEV1.PenX
+PackageVersion: 0.6.2
+InstallerType: inno
+Scope: user
+ProductCode: '{FCF9D8F6-64E9-4783-8E7F-9106E194C841}_is1'
+Installers:
+  - Architecture: x64
+    InstallerUrl: https://github.com/spk-c/PenX/releases/download/v0.6.2/PenX-Setup-x64.exe
+    InstallerSha256: 986410F98C6A0AFC136504C855C4E12639321BF5250F48430AAFCD16256AD84B
+ManifestType: installer
+ManifestVersion: 1.10.0
