@@ -1,6 +1,6 @@
-# PenX v0.6.3 — release candidate: reporting and reliability
+# PenX v0.6.3 — reporting and reliability
 
-This candidate focuses on reliable assessment reporting and conservative evidence handling. It is not a declaration of complete scanner or field acceptance.
+This release focuses on reliable assessment reporting and conservative evidence handling. It is not a declaration of complete scanner or field acceptance.
 
 ## Changes
 
@@ -19,6 +19,9 @@ This candidate focuses on reliable assessment reporting and conservative evidenc
 - Nikto TLS connection failures and incomplete discovery can still occur. Separate stderr diagnostics are conservatively classified as incomplete, and malformed discovery data remain rejected.
 - Server-managed token limits depend on backend support. The default remains bounded.
 - Local reports, configuration, databases, recovery backups, and private validation scripts are not release assets.
-- Independent field acceptance, visual review and Windows/Linux package verification remain required. Do not publish a stable release before the existing protected release gates pass. No signed Windows installer is claimed.
+
+## Independent field acceptance — NOT SIGNED OFF
+
+Independent field acceptance and visual review remain outstanding. Windows/Linux package verification is required by the protected release workflow before publication. No signed Windows installer is claimed.
 
 Use PenX only on systems for which you have explicit authorization. Existing published releases and tags remain immutable.
