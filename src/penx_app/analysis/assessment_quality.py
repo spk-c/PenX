@@ -115,6 +115,37 @@ def _mark(record: dict, flag: dict | None) -> None:
             record[dest] = flag.get(source, "")
 
 
+def qualify_coverage_estimates(text: str) -> str:
+    """Replace unsupported attack-surface percentages, not measured metrics."""
+    return re.sub(
+        r"(?i)\b(?:(?:roughly|approximately|about|around|nearly|over|at least|up to)\s+)?"
+        r"\d+(?:[.,]\d+)?\s*(?:%|percent)\s+of\s+(?:the\s+)?attack[- ]surface\b",
+        "an unquantified portion of the attack surface", text,
+    )
+
+
+def clean_review_prose(text: str) -> str:
+    """Keep control fields out of rendered prose; retain original review in audit."""
+    return re.sub(r"(?im)^[ \t]*ADJUSTED_RISK_LEVEL:[ \t]*(?:CRITICAL|HIGH|MEDIUM|LOW|UNKNOWN)[ \t]*$", "", text).strip()
+
+
+def qualify_recommendation(title: str, body: str) -> tuple[str, str]:
+    body = qualify_coverage_estimates(clean_review_prose(body))
+    combined = title + " " + body
+    if re.search(r"(?i)\b(?:nikto|scanner|scan)\b", combined) and re.search(
+            r"(?i)\b(?:mitmproxy|burp suite|tls fingerprinting|proxy bypass|via proxy)\b", combined):
+        return ("Investigate incomplete scanner connection",
+                "The scanner did not complete. The cause is not established by the reported connection error. "
+                "Review authorized server and scanner logs and reproduce in a controlled test environment. "
+                "Do not interpret the failed checks as evidence of safety.")
+    if re.search(r"(?i)\b(?:origin server|origin.ip|origin.level)\b", combined) and re.search(
+            r"(?i)\b(?:shodan|historical dns|misconfigured subdomains|leakage)\b", combined):
+        return ("Review origin configuration with the operator",
+                "Public edge observations do not establish origin configuration. "
+                "Use the operator's own inventory, hosting configuration and server logs for a separate authorized review.")
+    return title, body
+
+
 def _observation(record: dict) -> bool:
     label = str(record.get("vuln_name", ""))
     return any(pattern.search(label) for pattern in OBSERVATIONS) and not POSITIVE_WEAKNESS.search(label)
@@ -297,10 +328,30 @@ def apply_review(vulnerabilities: list[dict], recommendations: list[dict],
         # A reviewer correction becomes the effective wording. Keep the original
         # separately for the immutable corrections/audit record.
         corrected = str(item.get("_review_corrected") or "").strip()
-        if verdict in {"corrected", "downgraded"} and corrected:
+        if verdict in {"corrected", "downgraded", "reclassified"} and corrected:
             if not item.get("_review_original_description"):
                 item["_review_original_description"] = item.get("description", "")
             item["description"] = corrected
+        # A corrected description must not retain an unsupported RCE or
+        # unpatched-product headline. Keep the original label in the audit.
+        if verdict in {"corrected", "downgraded", "reclassified"} and corrected:
+            title = str(item.get("vuln_name", ""))
+            replacement = None
+            if (re.search(r"(?i)\b(?:RCE|agent forwarding)\b", title)
+                    and re.search(r"(?i)\bTerrapin\b|\bCVE-2023-48795\b", corrected)
+                    and re.search(r"(?i)unverified|no demonstrated exploitability|version.only", corrected)):
+                replacement = "OpenSSH Terrapin (CVE-2023-48795) — applicability unverified"
+                item["confidence"] = "possible"
+            elif (re.search(r"(?i)\bunpatched\b", title)
+                    and re.search(r"(?i)no specific CVE matched|(?:exact|minor) version unknown", corrected)):
+                replacement = re.sub(r"(?i)\s*[-—–:]\s*unpatched.*$", "", title)
+                if replacement == title:
+                    replacement = "Verify installed application version"
+                else:
+                    replacement += " — version verification required"
+            if replacement and replacement != title:
+                item["_review_original_name"] = title
+                item["vuln_name"] = replacement
         # A fingerprint and an external advisory are not proof that an unknown
         # installed version belongs to the vulnerable version range.
         version_unknown = (
@@ -350,7 +401,7 @@ def apply_review(vulnerabilities: list[dict], recommendations: list[dict],
         )):
             for key in ("_review_flag", "_review_evidence", "_review_issue", "_review_corrected"):
                 item.pop(key, None)
-        if item.get("_review_flag") == "corrected" and item.get("_review_corrected") and not item.get("_review_original_description"):
+        if item.get("_review_flag") in {"corrected", "downgraded", "reclassified"} and item.get("_review_corrected") and not item.get("_review_original_description"):
             item["_review_original_description"] = item.get("description", "")
             item["description"] = str(item["_review_corrected"]).strip()
         advice.append(item)
@@ -362,6 +413,18 @@ def apply_review(vulnerabilities: list[dict], recommendations: list[dict],
         if "flyingpress" in (title + body).lower():
             item["vuln_name"] = re.sub(r"(?i)(FlyingPress) theme", r"\1 plugin", title)
             item["description"] = re.sub(r"(?i)(FlyingPress) theme", r"\1 plugin", body)
+    # Never present model-estimated attack-surface percentages as measured facts.
+    for item in approved + advice:
+        body = str(item.get("description", ""))
+        title = str(item.get("vuln_name", ""))
+        new_title, qualified = (qualify_recommendation(title, body) if item in advice
+                                else (title, qualify_coverage_estimates(clean_review_prose(body))))
+        if qualified != body:
+            item.setdefault("_review_original_description", body)
+            item["description"] = qualified
+        if new_title != title:
+            item.setdefault("_review_original_name", title)
+            item["vuln_name"] = new_title
     # Merge matching version-verification advice even when the model varies
     # the wording. Preserve all distinct subjects and security controls.
     unique = []

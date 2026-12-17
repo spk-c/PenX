@@ -106,6 +106,20 @@ def mocked_resolvers(*, nmap=True, npcap=True, ruby=True, perl=True,
 class AvailabilityMatrixTests(unittest.TestCase):
     """One case per registry key: exact missing tuple and available flag."""
 
+    def test_native_availability_resolves_vendor_binaries(self):
+        from penx_app.scanners import tools
+        for scanner in ('nuclei', 'httpx', 'ffuf', 'subfinder', 'katana'):
+            with self.subTest(scanner=scanner), mock.patch.object(
+                    tools, 'find_native', return_value='vendor-bin') as resolver:
+                self.assertEqual(tools.tool_path(scanner), 'vendor-bin')
+                resolver.assert_called_once_with(scanner)
+
+    def test_ffuf_uses_supported_version_flag(self):
+        with mock.patch.object(preflight._tools, 'tool_path', return_value='ffuf.exe'), \
+                mock.patch.object(preflight, '_probe_version', return_value='v2.3') as probe:
+            self.assertTrue(scanner_availability('9').available)
+            probe.assert_called_once_with('ffuf.exe', '-V')
+
     def test_nmap_available(self):
         with mocked_resolvers(nmap=True):
             item = scanner_availability('1')

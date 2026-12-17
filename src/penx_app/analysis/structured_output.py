@@ -68,7 +68,7 @@ def parse_json_findings(text: str) -> dict:
 def request_structured_report(raw_scan: str, analysis: str, review: str, *,
                               url: str, models_url: str, model_name: str,
                               api_key: str = "", timeout: int = 600,
-                              max_tokens: int = 8192, top_k: int = 10) -> dict:
+                              max_tokens: int | None = 8192, top_k: int = 10) -> dict:
     """Attempt schema-constrained output then JSON-object mode for older backends."""
     messages = [
         {"role": "system", "content": (
@@ -81,7 +81,9 @@ def request_structured_report(raw_scan: str, analysis: str, review: str, *,
             "invent an evidence key. Public version disclosures, normal Cloudflare "
             "ports, certificate names and SPF softfail alone are informational "
             "observations, not exploitable vulnerabilities. "
-            "Do not invent CVEs or vulnerabilities."
+            "Do not invent CVEs or vulnerabilities. Do not invent percentages of "
+            "the attack surface assessed or unassessed. A scanner completion ratio "
+            "is not an attack-surface metric. Connection failures are inconclusive."
         )},
         {"role": "user", "content": (
             "RAW SCAN (balanced excerpts from each scanner):\n" + review_evidence(raw_scan, per_source=5000) +

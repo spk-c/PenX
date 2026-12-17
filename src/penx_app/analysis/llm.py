@@ -10,6 +10,9 @@ import requests
 import json as json
 import os
 from typing import TYPE_CHECKING, Callable
+from contextvars import ContextVar
+
+_observed_model_ids: ContextVar[set[str] | None] = ContextVar("penx_observed_model_ids", default=None)
 from penx_app.runtime_options import live_output
 from datetime import datetime as datetime
 from penx_app.scanners.tools import run_tool_by_command, run_nmap as run_nmap, run_curl_headers as run_curl_headers
@@ -125,9 +128,9 @@ Review each FINAL vulnerability and recommendation by its exact REVIEW THIS EXAC
         verdict = match.group(2).strip().lower()
 
         # Extract EVIDENCE and ISSUE fields from the block
-        evidence_match = re.search(r'EVIDENCE:\s*(.+?)(?=\n[A-Z]+:|$)', block, re.IGNORECASE | re.DOTALL)
-        issue_match = re.search(r'ISSUE:\s*(.+?)(?=\n[A-Z]+:|$)', block, re.IGNORECASE | re.DOTALL)
-        corrected_match = re.search(r'CORRECTED:\s*(.+?)(?=\n[A-Z]+:|$)', block, re.IGNORECASE | re.DOTALL)
+        evidence_match = re.search(r'EVIDENCE:\s*(.+?)(?=\n[ \t]*(?:EVIDENCE|ISSUE|CORRECTED|ADJUSTED_RISK_LEVEL|REVIEW):|$)', block, re.IGNORECASE | re.DOTALL)
+        issue_match = re.search(r'ISSUE:\s*(.+?)(?=\n[ \t]*(?:EVIDENCE|ISSUE|CORRECTED|ADJUSTED_RISK_LEVEL|REVIEW):|$)', block, re.IGNORECASE | re.DOTALL)
+        corrected_match = re.search(r'CORRECTED:\s*(.+?)(?=\n[ \t]*(?:EVIDENCE|ISSUE|CORRECTED|ADJUSTED_RISK_LEVEL|REVIEW):|$)', block, re.IGNORECASE | re.DOTALL)
 
         evidence = evidence_match.group(1).strip() if evidence_match else ""
         issue = issue_match.group(1).strip() if issue_match else ""
@@ -243,6 +246,9 @@ def ask_llm(messages: list, settings: "Settings | None" = None, *,
             )
             if live and response:
                 output("\n[AI RETRY RESPONSE]\n" + response)
+        observed = _observed_model_ids.get()
+        if observed is not None:
+            observed.add(model_id)
         output(f"\n[*] Response received from {model_id}.")
         return response
     except EmptyModelResponse as exc:
@@ -369,6 +375,8 @@ def analyse_target(target: str, raw_scan: str, *, passive_only: bool = False) ->
 
     # Bind every model transport to this single configuration snapshot so an
     # in-flight analysis never mixes two configuration generations.
+    observed_models: set[str] = set()
+
     def bound_ask(messages: list) -> str:
         return ask_llm(messages, settings=settings)
 
@@ -403,7 +411,14 @@ def analyse_target(target: str, raw_scan: str, *, passive_only: bool = False) ->
         exploitdb_lookup=exploitdb_lookup,
         live_output=live_output,
         app_root=APP_ROOT, emit=print)
-    return analyse(target, raw_scan, settings=settings, ports=ports, passive_only=passive_only)
+    token = _observed_model_ids.set(observed_models)
+    try:
+        result = analyse(target, raw_scan, settings=settings, ports=ports, passive_only=passive_only)
+    finally:
+        _observed_model_ids.reset(token)
+    if observed_models:
+        result["model_name"] = ", ".join(sorted(observed_models))
+    return result
 # ─────────────────────────────────────────────
 # QUICK TEST
 # ─────────────────────────────────────────────

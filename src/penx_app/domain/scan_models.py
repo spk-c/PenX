@@ -353,6 +353,8 @@ class ScannerOutput(str):
     evidence_records: tuple
     reason: str | None
     stdout_capture: StdoutByteCapture | None
+    process_stdout: str
+    process_stderr: str
 
     def __new__(cls, text: str, *, status: str = "COMPLETE",
                 evidence: bool = True, scanner_id: str = '',

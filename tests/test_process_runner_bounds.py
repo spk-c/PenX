@@ -37,6 +37,15 @@ class ProcessBoundTests(unittest.TestCase):
         self.assertIn("✓ output", result)
         self.assertIn("⚠ diagnostic", result)
 
+    def test_process_stream_boundaries_are_preserved(self):
+        cmd = [sys.executable, "-c",
+               "import sys;print('record');print('diagnostic',file=sys.stderr)"]
+        result = run_tool(cmd, timeout=10)
+        self.assertEqual(result.status, "COMPLETE")
+        self.assertEqual(result.process_stdout, "record")
+        self.assertEqual(result.process_stderr, "diagnostic")
+        self.assertIn("[STDERR]", str(result))
+
     def test_live_line_without_newline_is_bounded(self):
         cmd = [sys.executable, "-c",
                f"import sys;sys.stdout.write('X'*({MAX_CAPTURE_BYTES}+8192))"]

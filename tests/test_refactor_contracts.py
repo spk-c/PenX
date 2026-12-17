@@ -129,7 +129,9 @@ class PackageEntrypointContracts(unittest.TestCase):
 
 class StorageContracts(unittest.TestCase):
     def test_unknown_future_schema_is_untouched(self):
-        with sqlite3.connect(':memory:') as connection:
+        connection = sqlite3.connect(':memory:')
+        self.addCleanup(connection.close)
+        with connection:
             connection.execute('PRAGMA user_version=99')
             with self.assertRaisesRegex(ValueError, 'Unsupported database schema'):
                 initialize_sqlite(connection)

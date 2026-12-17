@@ -10,7 +10,7 @@ from collections import Counter
 from datetime import datetime
 from html import escape
 from penx_app.cli.terminal_theme import TERMINAL_CSS
-from penx_app.reporting.scan_coverage import COVERAGE_EXPLANATION, coverage
+from penx_app.reporting.scan_coverage import COVERAGE_EXPLANATION, coverage, nuclei_coverage_note
 from penx_app.reporting.terminal_pdf import render_terminal_pdf
 from pathlib import Path
 import re
@@ -107,6 +107,8 @@ def _display_recommendations(rows):
         item = list(original)
         for idx in (2, 7):
             item[idx] = re.sub(r"(?i)(FlyingPress) theme", r"\1 plugin", _s(item[idx]))
+        from penx_app.analysis.assessment_quality import qualify_recommendation
+        item[2], item[7] = qualify_recommendation(_s(item[2]), _s(item[7]))
         title = _s(item[2]).casefold()
         body = _s(item[7]).casefold()
         duplicate_key = ("flyingpress-version" if "flyingpress" in title and
@@ -142,7 +144,18 @@ def _report(data):
         raise ValueError("A completed session is required for report export")
     findings = [v for v in data.get("vulns", ()) if str(v[4] or "").lower() != "recommendation"]
     recommendations = _display_recommendations([v for v in data.get("vulns", ()) if str(v[4] or "").lower() == "recommendation"])
+    scan_coverage = coverage(data.get('scan_result') or _s(summary[2]), saved_raw=_s(summary[2]))
     risk = _s(summary[4] or "UNKNOWN").upper()
+    if scan_coverage["status"] == "PARTIAL" and risk == "LOW":
+        risk = "UNKNOWN"
+    model = _s(summary[5] if len(summary) > 5 else "Not recorded")
+    if model.strip().lower() == "auto":
+        model = "auto (actual model not recorded)"
+    scanner_reasons = {
+        (r.display_name or r.scanner_id).upper(): r.reason or "not recorded"
+        for r in getattr(data.get("scan_result"), "results", ())
+        if r.status != "COMPLETE"
+    }
     from penx_app.intelligence.php2shell_audit import assess_php2shell
     php2shell = assess_php2shell(str(summary[2] or ""))
     from penx_app.reporting.machine_reports import _finding as verified_finding
@@ -152,14 +165,22 @@ def _report(data):
         )["evidence_quality"]
         for row in findings
     }
+    coverage_note = ""
+    if re.search(r"(?im)^Nmap done:.*\(0 hosts up\)", _s(summary[2])):
+        coverage_note = "Nmap completed host discovery without a responsive host; port assessment is not established."
+        if "NMAP" in scan_coverage["failed"]:
+            scanner_reasons.setdefault("NMAP", "no responsive host; no port assessment")
     return {
+        "coverage_note": coverage_note,
+        "nuclei_coverage_note": nuclei_coverage_note(scan_coverage),
         "evidence_quality_by_id": quality_by_id,
         "id": h[0], "target": _s(h[1]), "date": _s(h[2]),
         "risk": risk, "analysis": _s(summary[3]),
-        "coverage": coverage(data.get('scan_result') or _s(summary[2])),
+        "coverage": scan_coverage,
+        "scanner_reasons": scanner_reasons,
         "availability": _availability_status(summary[2]),
         "php2shell": php2shell,
-        "model": _s(summary[5] if len(summary) > 5 else "Not recorded"),
+        "model": model,
         "intelligence": _scan_intelligence(summary[2] if len(summary) > 2 else ""),
         "raw_scan": _s(summary[2] if len(summary) > 2 else ""),
         "comparison": _s(data.get("comparison") or ""),
@@ -234,10 +255,10 @@ def export_html(data: dict, output_dir: str, *, mode: str = "technical") -> str:
     def finding(item, i):
         title = _h(item[2] or "Untitled observation")
         desc = _h(item[7] or "No description recorded.")
-        confidence = _h(item[4] or "unknown")
         status = _h(_finding_status(item, r))
         from penx_app.reporting.machine_reports import _finding as verified_finding
-        source = verified_finding(item, r["raw_scan"], r["target"], False)
+        source = verified_finding(item, r["raw_scan"], r["target"], False, session=data)
+        confidence = _h(source["confidence"])
         evidence = (source["evidence"][:300] if source["evidence_ref"]
                     else "No exact quoted scanner evidence verified; human review required.")
         evidence_ref = source["evidence_ref"] or "unverified"
@@ -302,8 +323,11 @@ def export_html(data: dict, output_dir: str, *, mode: str = "technical") -> str:
         + '<p class="coverage-note">' + _h(p2s["limitations"]) + '</p></section>'
     )
 
+    if not p2s["observations"]:
+        php2shell_html = ""
+
     limitations = ("PARTIAL SCAN: " + ", ".join(r["coverage"].get("failed", [])) +
-                   " unavailable; security assessment is incomplete.") if r["coverage"].get("failed") else (
+                   " did not complete; security assessment is incomplete.") if r["coverage"].get("failed") else (
                    "Coverage reflects saved scan evidence only; no reported finding does not imply safety.")
 
     scanner_cards = "".join(
@@ -385,7 +409,10 @@ def export_html(data: dict, output_dir: str, *, mode: str = "technical") -> str:
  <div class="executive-metrics">{overview_html}</div><p>{_h(_summary(r))}</p><p class="risk-explanation">AI risk is an overall model assessment. It is not calculated by counting confirmed vulnerabilities. Confirmed and potential findings are intentionally shown separately; incomplete scanners limit the conclusions.</p><p>Scanner coverage: {_h(r["coverage"]["status"])}; incomplete: {_h(", ".join(r["coverage"]["failed"]) or "none")}</p><p class="coverage-note">Availability: {_h(r["availability"])}. AI risk is a separate assessment, not a confirmed exploitable vulnerability count.</p><p class="coverage-note">{_h(limitations)}</p>{warning_html}<p class="metric-caption">Confirmed findings by severity (potential findings are counted separately above)</p><div class="metrics">{summary_metrics}</div></section>
 <section class="coverage-panel" id="coverage"><div class="section-head"><span class="section-no">[+]</span><h2>Scanner coverage</h2><small>{_h(r["coverage"]["status"])}</small></div>
 <p class="coverage-intro">{_h(COVERAGE_EXPLANATION)}</p>
-<div class="scanner-grid">{scanner_cards}</div></section>
+<p class="coverage-note">{_h(r["coverage_note"])}</p>
+<p class="coverage-note">{_h(r["nuclei_coverage_note"])}</p>
+<div class="scanner-grid">{scanner_cards}</div>
+<p class="coverage-note">{_h("; ".join(name + ": " + reason for name, reason in r["scanner_reasons"].items()))}</p></section>
 {php2shell_html}
 <nav aria-label="Report sections"><a href="#overview">Overview</a><a href="#coverage">Scanner coverage</a><a href="#findings">01 / Findings</a><a href="#recommendations">02 / Recommendations</a>
 <a href="#mitigations">03 / Mitigations</a>{comparison_nav}{technical_nav}</nav>

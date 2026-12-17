@@ -54,10 +54,38 @@ class HeadlessScanTests(unittest.TestCase):
             payload = json.loads((Path(root) / 'penx_scan.json').read_text())
             Draft202012Validator(schema).validate(payload)
             self.assertEqual(payload['profile']['profile_id'], 'custom')
+            self.assertTrue(any('configured, verified template set' in note
+                                for note in payload['limitations']))
             sarif = json.loads((Path(root) / 'penx_scan.sarif').read_text())
             finding = sarif['runs'][0]['results'][0]
             self.assertEqual(finding['level'], 'error')
             self.assertEqual(finding['partialFingerprints']['penxFinding/v1'], payload['findings'][0]['fingerprint'])
+
+    def test_checkpoint_retains_finalized_rows_on_interruption(self):
+        from penx_app.application.scan_planner import run_plan
+        from penx_app.domain.scan_models import ScannerOutput
+        def collect(plan, **kwargs):
+            def first(target):
+                return ScannerOutput('fixture', status='COMPLETE', evidence=True)
+            def second(target):
+                raise KeyboardInterrupt()
+            kwargs['menu'] = {'1': ('Nmap', first), '2': ('WHOIS', second)}
+            return run_plan(plan, **kwargs)
+        with tempfile.TemporaryDirectory() as root:
+            with patch('penx_app.application.headless_scan.run_plan', side_effect=collect), \
+                    redirect_stdout(StringIO()):
+                code = main(['--target', 'example.test', '--authorized',
+                             '--scanners', '1,2', '--output', root, '--checkpoint'])
+            self.assertEqual(code, 5)
+            checkpoints = list(Path(root).glob('penx_scan_checkpoint*.json'))
+            self.assertEqual(len(checkpoints), 1)
+            data = json.loads(checkpoints[0].read_text())
+            self.assertEqual(data['state'], 'not-final')
+            self.assertEqual(data['report']['coverage']['status'], 'PARTIAL')
+            self.assertEqual([row['status'] for row in data['report']['adapters']],
+                             ['COMPLETE', 'PARTIAL'])
+            self.assertFalse(data['report']['adapters'][1]['evidence'])
+            self.assertFalse((Path(root) / 'penx_scan.json').exists())
 
     def test_error_and_partial_coverage_take_priority_over_policy(self):
         for status, expected in (('FAILED', 4), ('PARTIAL', 5), ('COMPLETE', 3)):

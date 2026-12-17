@@ -52,6 +52,20 @@ class NativeDiscoveryJsonlIntegrityTests(unittest.TestCase):
         self.assertIn("www.example.test", result)
         self.assertIn("malformed JSONL", result)
 
+    def test_subfinder_stderr_is_not_a_jsonl_record_or_complete_coverage(self):
+        from penx_app.domain.scan_models import ScannerOutput
+        stdout = json.dumps({"host": "www.example.test"})
+        raw = ScannerOutput(stdout + "\n[STDERR]\nprovider warning")
+        raw.process_stdout = stdout
+        raw.process_stderr = "provider warning"
+        result = run_subfinder(raw)
+        self.assertEqual(result.status, "PARTIAL")
+        self.assertEqual(result.reason, "partial")
+        self.assertTrue(result.evidence)
+        self.assertIn("www.example.test", result)
+        self.assertNotIn("malformed JSONL", result)
+        self.assertNotIn("provider warning", result)
+
     def test_subfinder_healthy_valid_records_stay_complete(self):
         raw = json.dumps({"host": "www.example.test"}) + "\n" + json.dumps({
             "host": "outside.other.test"

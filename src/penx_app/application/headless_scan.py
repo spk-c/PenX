@@ -113,6 +113,7 @@ def scan_report(plan, result: ScanResult, *, redact: bool = False) -> dict:
         'limitations': [
             'Headless collection runs without AI and creates no saved assessment session.',
             'Deterministic rules cover Nuclei, selected HTTP/TLS checks and Nmap/Nikto observations; other adapters supply coverage only.',
+            'Nuclei coverage is limited to the configured, verified template set and selected protocols; completion does not establish comprehensive CVE coverage.',
             'No matches does not establish absence of vulnerabilities.',
             'Hashes attest integrity against trusted references, not exploitability.',
         ],
@@ -151,6 +152,8 @@ def main(argv: list[str], *, connection_factory=None) -> int:
     parser.add_argument('--dispatch-interval', type=float)
     parser.add_argument('--dry-run', action='store_true')
     parser.add_argument('--raw-artifacts', help='Opt-in private raw capture directory')
+    parser.add_argument('--checkpoint', action='store_true',
+                        help='Save non-final JSON snapshots after each finalized active scanner')
     try:
         args = parser.parse_args(argv)
     except SystemExit as exc:
@@ -190,9 +193,26 @@ def main(argv: list[str], *, connection_factory=None) -> int:
             raise ValueError('Pass --authorized only for targets you own or have explicit permission to assess.')
         if plan.passive_only and plan.max_parallelism != 1:
             raise ValueError('Passive providers run sequentially; use max-parallelism 1.')
+        if plan.passive_only and args.checkpoint:
+            raise ValueError('Checkpoints are supported for active scan plans only.')
         if project_policy is not None:
             project_policy.check(plan.target)
         dispatched = True
+
+        def checkpoint(snapshot):
+            # The outer schema and filename intentionally distinguish interim
+            # observations from a finalized scan report.
+            try:
+                payload = {'schema': 'penx-scan-checkpoint-v1',
+                           'state': 'not-final',
+                           'report': scan_report(plan, snapshot, redact=args.redact)}
+                path = publish_unique(args.output, 'penx_scan_checkpoint', '.json',
+                                      json.dumps(payload, ensure_ascii=True, indent=2) + '\n')
+                print('Checkpoint: ' + str(path), flush=True)
+            except Exception as exc:
+                print('[!] Checkpoint publication failed: ' + type(exc).__name__, flush=True)
+
+        checkpoint_callback = checkpoint if args.checkpoint else None
         if plan.passive_only:
             from penx_app.application.passive_execution import run_passive_plan
             with scanner_cancellation() as event:
@@ -206,18 +226,22 @@ def main(argv: list[str], *, connection_factory=None) -> int:
             with scanner_cancellation() as event:
                 if project_policy is None:
                     if args.raw_artifacts is None:
-                        result = run_plan(plan, menu=TOOLS_MENU, cancel_event=event)
+                        result = run_plan(plan, menu=TOOLS_MENU, cancel_event=event,
+                                          on_checkpoint=checkpoint_callback)
                     else:
                         result = run_plan(plan, menu=TOOLS_MENU, cancel_event=event,
-                                          stdout_bytes_directory=args.raw_artifacts)
+                                          stdout_bytes_directory=args.raw_artifacts,
+                                          on_checkpoint=checkpoint_callback)
                 else:
                     if args.raw_artifacts is None:
                         result = run_plan(plan, menu=TOOLS_MENU, cancel_event=event,
-                                          project_policy=project_policy)
+                                          project_policy=project_policy,
+                                          on_checkpoint=checkpoint_callback)
                     else:
                         result = run_plan(plan, menu=TOOLS_MENU, cancel_event=event,
                                           project_policy=project_policy,
-                                          stdout_bytes_directory=args.raw_artifacts)
+                                          stdout_bytes_directory=args.raw_artifacts,
+                                          on_checkpoint=checkpoint_callback)
         result = replace(result, plan_summary=PlanSummary(
             plan.profile_id, plan.profile_version, plan.max_parallelism, plan.global_budget_seconds))
         if args.raw_artifacts:

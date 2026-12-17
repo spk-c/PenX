@@ -57,6 +57,11 @@ ANALYSIS RULES:
 - Check OS/platform requirements and distribution vendor backports before claiming applicability.
 - If you need more information to be certain, use [SEARCH:] or [TOOL:] — do not guess
 - Severity must be justified by the evidence, not by theoretical worst-case scenarios
+- Never recommend bypassing security controls or routing scans through intercepting proxies to evade restrictions. Connection errors alone cannot establish their cause. Recommend reviewing owner-controlled configuration and logs or reproducing in a controlled environment.
+- Do not infer or seek hidden origin addresses. Use the site owner's documented infrastructure for separately authorized assessments.
+- Never estimate a percentage of the attack surface assessed or unassessed. Scanner completion counts are not attack-surface coverage.
+- Do not interpret a timeout or nonresponse as proof of filtering, a working defense, or an outage.
+- If host discovery produced no responsive hosts, distinguish completion of discovery from actual port assessment.
 
 CONFIDENCE LEVELS (you MUST assign one to every finding):
 - confirmed: Direct evidence in scan output. Version banner matches a known vulnerable version exactly.

@@ -222,10 +222,14 @@ def render_terminal_pdf(r, destination, paragraph, severity, counts, summary, se
     story.append(info)
     section("+", "Scan summary")
     story.append(safe(summary(r), "body"))
-    if intel.get("failed"):
-        story.append(safe("PARTIAL SCAN: unavailable tools: " +
-                          ", ".join(intel["failed"]) +
-                          ". Results may be incomplete.", "small"))
+    if r.get("coverage_note"):
+        story.append(safe(r["coverage_note"], "small"))
+    if r.get("nuclei_coverage_note"):
+        story.append(safe(r["nuclei_coverage_note"], "small"))
+    if r.get("scanner_reasons"):
+        story.append(safe("Scanner failure categories: " +
+                          "; ".join(name + ": " + reason for name, reason in r["scanner_reasons"].items()),
+                          "small"))
     values = counts(r)
     kinds = ("critical","high","medium","low","info")
     nums = [
@@ -300,7 +304,7 @@ def render_terminal_pdf(r, destination, paragraph, severity, counts, summary, se
             "small"
         ))
 
-    if r.get("php2shell"):
+    if r.get("php2shell") and r["php2shell"]["observations"]:
         p2s = r["php2shell"]
         section("+", "PHP2Shell security advisory")
         version_labels = ", ".join(

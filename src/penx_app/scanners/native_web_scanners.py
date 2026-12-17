@@ -116,7 +116,9 @@ def nuclei_templates() -> Path | None:
 # Template set policy (PX-307): the pinned manifest must match the on-disk
 # template set before Nuclei runs. The hash covers only regular, non-hidden
 # files so the manifest and the update-incomplete marker are excluded.
-NUCLEI_MANIFEST_NAME = ".penx-nuclei-manifest.json"
+# Nuclei loads JSON files as templates, including hidden files. Keep the
+# JSON-encoded integrity manifest under a non-template extension.
+NUCLEI_MANIFEST_NAME = ".penx-nuclei-manifest"
 NUCLEI_MANIFEST_SCHEMA = "penx-nuclei-templates-v1"
 MAX_NUCLEI_TEMPLATE_FILES = 50_000
 MAX_NUCLEI_TEMPLATE_BYTES = 512 * 1024 * 1024
@@ -286,8 +288,14 @@ def _inspect_nuclei_template_set(directory: Path, *, classify: bool) -> tuple[st
                         if len(policy_data) + len(chunk) > MAX_NUCLEI_POLICY_FILE_BYTES:
                             raise ValueError("Nuclei template exceeds policy file byte limit")
                         policy_data.extend(chunk)
-                if policy_data is not None and _requires_intrusive_consent(bytes(policy_data)):
-                    intrusive += 1
+                if policy_data is not None:
+                    try:
+                        requires_consent = _requires_intrusive_consent(bytes(policy_data))
+                    except ValueError as exc:
+                        # Keep validation fail-closed but identify the broken file.
+                        raise ValueError(f"{exc} (file: {relative!r})") from exc
+                    if requires_consent:
+                        intrusive += 1
                 if (not _same_template_file(before, os.fstat(handle.fileno()))
                         or not _same_template_file(before, _template_stat(path))):
                     raise ValueError("Nuclei template changed during hashing")
@@ -458,6 +466,7 @@ def subfinder_args(executable: str, domain: str) -> list[str]:
 def katana_args(executable: str, origin: str, *, mapping: bool = False) -> list[str]:
     """Bounded crawler, with stricter exact-origin and page limits for mapping."""
     args = [executable, "-u", origin, "-jsonl", "-silent", "-d", "1",
+            "-or", "-ob",  # No raw HTTP exchanges or response bodies in JSONL.
             "-fs", "fqdn", "-c", "1", "-rl", "2", "-timeout", "5"]
     if mapping:
         # -fs fqdn by itself includes other schemes/ports on the same host.

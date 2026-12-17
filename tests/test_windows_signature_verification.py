@@ -40,7 +40,7 @@ class WindowsSignatureVerificationTests(unittest.TestCase):
                 "-File", str(SCRIPT), "-ArtifactPath", str(path),
                 "-ExpectedSha256", digest,
                 "-ExpectedSignerThumbprint", "0" * 40,
-            ], capture_output=True, text=True, timeout=30, check=False)
+            ], capture_output=True, text=True, errors="replace", timeout=30, check=False)
             self.assertNotEqual(proc.returncode, 0)
             # Fail closed even if the runner's Microsoft.PowerShell.Security
             # module is broken/unavailable; this is not a positive
@@ -59,7 +59,7 @@ class WindowsSignatureVerificationTests(unittest.TestCase):
                 "-File", str(SCRIPT), "-ArtifactPath", str(path),
                 "-ExpectedSha256", "f" * 64,
                 "-ExpectedSignerThumbprint", "0" * 40,
-            ], capture_output=True, text=True, timeout=30, check=False)
+            ], capture_output=True, text=True, errors="replace", timeout=30, check=False)
             self.assertNotEqual(proc.returncode, 0)
             self.assertIn("SHA-256 differs", proc.stdout + proc.stderr)
 
@@ -74,7 +74,7 @@ class WindowsSignatureVerificationTests(unittest.TestCase):
                 "-File", str(SCRIPT), "-ArtifactPath", str(path),
                 "-ExpectedSha256", hashlib.sha256(data).hexdigest(),
                 "-ExpectedSignerThumbprint", "0" * 40,
-            ], capture_output=True, text=True, timeout=30, check=False)
+            ], capture_output=True, text=True, errors="replace", timeout=30, check=False)
             self.assertNotEqual(proc.returncode, 0)
             self.assertIn("non-reparse-point Windows .exe", proc.stdout + proc.stderr)
 

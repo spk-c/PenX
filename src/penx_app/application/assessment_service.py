@@ -78,7 +78,16 @@ def run_assessment(target: str, raw_scan: str, coverage: dict, *,
         result['full_response'] = str(result.get('full_response') or '') + (
             '\n\n[SCAN COVERAGE]\n' + coverage['status'] + '\n' + coverage['note']
             + '\nFailed: ' + ', '.join(coverage['failed']))
-        counts = ports.save(session_id, result, model_name=model_name)
+        # A low-risk conclusion is not justified by an incomplete collection.
+        # Preserve positive findings and the original model assessment in the audit.
+        if (coverage.get("status") in {"PARTIAL", "UNKNOWN", "PASSIVE"}
+                and str(result.get("risk_level", "")).upper() == "LOW"):
+            result["risk_level"] = "UNKNOWN"
+            result["full_response"] += "\n[RISK LIMITATION] LOW model estimate withheld: incomplete coverage. Individual findings remain recorded."
+        actual_model = result.get("model_name")
+        if not isinstance(actual_model, str) or not actual_model.strip():
+            actual_model = model_name
+        counts = ports.save(session_id, result, model_name=actual_model)
     except (Exception, KeyboardInterrupt) as exc:
         ports.notify('save_failed', exc)
         try:

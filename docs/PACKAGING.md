@@ -13,6 +13,10 @@
 
 The historical [v0.6.0 release](https://github.com/spk-c/PenX/releases/tag/v0.6.0) contains unpatched dependencies and is not the current security release. No package has been published to PyPI or npm.
 
+## Candidate v0.6.3
+
+v0.6.3 is a source-only release candidate. Build and verify the release assets through the protected release process before publication. Download links, digests and package-manager drafts below still refer to published artifacts, not the candidate.
+
 ## Supply-chain verification (SBOM and build manifest)
 
 Tagged releases and manual dispatch builds publish two extra assets alongside

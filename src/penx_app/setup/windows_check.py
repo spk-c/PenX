@@ -4,6 +4,8 @@ import sys
 import importlib.util
 import requests
 from pathlib import Path
+from contextlib import closing
+from penx_app.scanners.native_web_scanners import nuclei_templates, verify_nuclei_template_manifest
 from penx_app.config import DB_ENGINE, DB_PATH, LLM_MODELS_URL, MODEL_NAME, LLM_API_KEY
 from penx_app.analysis.llm_client import fetch_models, resolve_model_name, explain_http_error
 from penx_app.scanners.tools import tool_status
@@ -40,11 +42,11 @@ def main():
     print(f'Database: {DB_ENGINE}' + (f' -> {DB_PATH}' if DB_ENGINE == 'sqlite' else ''))
     try:
         from penx_app.storage.db import get_connection
-        conn = get_connection()
-        c = conn.cursor()
-        c.execute('SELECT 1')
-        assert c.fetchone()[0] == 1
-        conn.close()
+        with closing(get_connection()) as conn:
+            c = conn.cursor()
+            c.execute('SELECT 1')
+            if c.fetchone()[0] != 1:
+                raise RuntimeError("Database health check returned unexpected result")
         print('[OK] Database + schema are ready')
     except Exception as exc:
         print(f'[FAIL] Database: {exc}')
@@ -67,6 +69,14 @@ def main():
         print(f'[*] {name}: {status}')
     passed &= scanner_self_check('WhatWeb', 'ruby', WHATWEB_PATH, ['--version'])
     passed &= scanner_self_check('Nikto', 'perl', NIKTO_PATH, [])
+    templates = nuclei_templates()
+    if templates is None:
+        print('[WARN] Nuclei template set absent or incomplete; scanner not ready')
+        passed = False
+    else:
+        verified, note = verify_nuclei_template_manifest(templates)
+        print(f"[{'OK' if verified else 'WARN'}] Nuclei template integrity: {note}")
+        passed &= verified
     print(f'[*] Local model: {MODEL_NAME}')
     print(f'[*] API URL: {LLM_MODELS_URL}')
     try:
@@ -75,6 +85,7 @@ def main():
         model_id = resolve_model_name(MODEL_NAME, LLM_MODELS_URL, api_key=LLM_API_KEY)
         if model_id not in models:
             print(f'[WARN] Configured model {model_id!r} was not listed by the server')
+            passed = False
         else:
             print(f'[OK] Selected model: {model_id}')
     except requests.exceptions.HTTPError as exc:
@@ -83,8 +94,10 @@ def main():
             passed = False
         else:
             print(f'[WARN] LLM server not yet available: HTTP {getattr(exc.response, "status_code", "unknown")}')
+            passed = False
     except Exception as exc:
         print(f'[WARN] LLM server not yet available: {type(exc).__name__}')
+        passed = False
     print('Only scan systems you own or have explicit permission to test.')
     print('[OK] Required components detected' if passed else '[WARN] Some scanner components are missing or failed self-check')
     return 0 if passed else 1
