@@ -67,6 +67,10 @@ CVE-QUALITY.json
 cve-quality-report.json
 SHA256SUMS.txt
 
+# Local editor and recovery backups (may contain sensitive values)
+*.bak.*
+.lsp.json
+
 # Additional local test/build caches
 .ruff_cache/
 .mypy_cache/

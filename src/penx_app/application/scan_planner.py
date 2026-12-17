@@ -106,7 +106,8 @@ def resolve_node_timeout(plan: ScanPlan, key: str) -> int:
 def run_plan(plan: ScanPlan, *, menu: dict, emit=lambda *_: None,
              cancel_event: threading.Event | None = None,
              project_policy=None,
-             stdout_bytes_directory: str | None = None) -> ScanResult:
+             stdout_bytes_directory: str | None = None,
+             on_checkpoint=None) -> ScanResult:
     """Execute a validated plan; rows always come back in plan order."""
     errors = validate_plan(plan)
     if errors:
@@ -142,7 +143,7 @@ def run_plan(plan: ScanPlan, *, menu: dict, emit=lambda *_: None,
     if (plan.max_parallelism == 1
             and plan.global_budget_seconds is None
             and plan.dispatch_interval_seconds is None and not plan.dependencies
-            and project_policy is None):
+            and project_policy is None and on_checkpoint is None):
         if configurations:
             result = _run_plan_scheduled(plan, menu=menu, emit=emit, cancel_event=cancel_event,
                                          project_policy=project_policy,
@@ -154,7 +155,8 @@ def run_plan(plan: ScanPlan, *, menu: dict, emit=lambda *_: None,
                                        stdout_bytes_directory=stdout_bytes_directory)
     result = _run_plan_scheduled(plan, menu=menu, emit=emit, cancel_event=cancel_event,
                                          project_policy=project_policy,
-                                         stdout_bytes_directory=stdout_bytes_directory)
+                                         stdout_bytes_directory=stdout_bytes_directory,
+                                         on_checkpoint=on_checkpoint)
     return replace(result, scanner_configuration=tuple(configurations[key] for key in sorted(configurations)))
 
 
@@ -183,7 +185,8 @@ def _terminal_event(output: ScannerOutput) -> str:
 def _run_plan_scheduled(plan: ScanPlan, *, menu: dict, emit,
                         cancel_event: threading.Event | None,
                         project_policy=None,
-                        stdout_bytes_directory: str | None = None) -> ScanResult:
+                        stdout_bytes_directory: str | None = None,
+                        on_checkpoint=None) -> ScanResult:
     schedule = build_schedule(plan)
     names = {key: menu[key][0] for key in schedule}
     ids = {key: SCANNERS[key].id for key in schedule}
@@ -235,6 +238,26 @@ def _run_plan_scheduled(plan: ScanPlan, *, menu: dict, emit,
             output.exit_code, output.diagnostics[:200]))
         # Bounded per adapter (metadata v3 cap), newest events kept.
         del events[key][MAX_EVENTS_PER_ADAPTER:]
+        if on_checkpoint is not None:
+            snapshot_rows = []
+            for selected in schedule:
+                captured = rows.get(selected)
+                if captured is None:
+                    snapshot_rows.append(ScannerResult(
+                        ids[selected], "", "PARTIAL", False, names[selected],
+                        diagnostics="No finalized result at checkpoint", reason="skipped"))
+                else:
+                    snapshot_rows.append(ScannerResult(
+                        ids[selected], str(captured), captured.status, captured.evidence,
+                        names[selected], duration_seconds=captured.duration_seconds,
+                        exit_code=captured.exit_code, diagnostics=captured.diagnostics,
+                        reason=captured.reason))
+            on_checkpoint(ScanResult(
+                tuple(snapshot_rows),
+                plan_summary=PlanSummary(plan.profile_id, plan.profile_version,
+                                         plan.max_parallelism, plan.global_budget_seconds),
+                dependencies=plan.dependencies,
+                scanner_configuration=plan.scanner_configuration))
 
     pending = list(schedule)
     in_flight: dict[str, concurrent.futures.Future] = {}

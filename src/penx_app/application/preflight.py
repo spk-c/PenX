@@ -158,8 +158,9 @@ def _go_tool(key: str) -> ScannerAvailability:
             key, spec.id, name, False, None, (spec.id,),
             f'{name} binary not found. Install it or set '
             f'PENX_{spec.id.upper()}_PATH.'[:200])
+    version_flag = '-V' if spec.id == 'ffuf' else '-version'
     return ScannerAvailability(key, spec.id, name, True,
-                               _probe_version(path, '-version'), (),
+                               _probe_version(path, version_flag), (),
                                f'{name} available'[:200])
 
 

@@ -185,6 +185,19 @@ def _recommendation_topic(row: dict) -> str | None:
         return "headers:csp"
     if "cloudflare" in name and "8080" in name and "8443" in name:
         return "cloudflare:alternate-ports"
+    # Do not pair bundled advice with an individual control: a one-to-one
+    # match would otherwise conceal the other subjects in the bundle.
+    controls = {
+        "dnssec": r"\bdnssec\b",
+        "caa": r"\bcaa\b",
+        "mta-sts": r"\bmta[- ]sts\b",
+        "hsts": r"\bhsts\b",
+    }
+    matched = [topic for topic, pattern in controls.items() if re.search(pattern, name)]
+    if len(matched) > 1:
+        return None
+    if len(matched) == 1:
+        return matched[0]
     if "dnssec" in name:
         return "dnssec"
     if "hsts" in name:

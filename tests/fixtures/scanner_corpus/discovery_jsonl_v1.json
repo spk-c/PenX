@@ -38,6 +38,7 @@
         "status": "FAILED",
         "evidence": false,
         "summary": "[!] Subfinder emitted 1 malformed JSONL record(s); discovery incomplete.",
+        "diagnostics": "1 invalid JSONL records; valid records retained; discovery incomplete",
         "coverage": "PARTIAL",
         "rules": []
       },
@@ -59,6 +60,7 @@
         "status": "PARTIAL",
         "evidence": true,
         "summary": "[!] Subfinder emitted 1 malformed JSONL record(s); discovery incomplete.\n[PASSIVE SUBDOMAIN INVENTORY \u2014 NOT ACTIVELY VERIFIED]\nwww.example.test",
+        "diagnostics": "1 invalid JSONL records; valid records retained; discovery incomplete",
         "coverage": "PARTIAL",
         "rules": []
       },

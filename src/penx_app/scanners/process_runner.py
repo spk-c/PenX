@@ -103,12 +103,28 @@ class _BoundedBytes:
 def _drain_pipe(pipe, sink: _BoundedBytes, stream: bool = False, prefix: str = "") -> None:
     decoder = codecs.getincrementaldecoder("utf-8")(errors="replace") if stream else None
 
+    displayed = 0
+    display_limit = 16000
+    display_notice = False
+
     def emit(part: bytes, *, final: bool = False) -> None:
+        nonlocal displayed, display_notice
         if decoder is not None:
             text = decoder.decode(part, final=final)
             for line in text.split("\n"):
-                if line:
-                    _emit_line("  [SCAN] " + prefix + _terminal_safe_text(line.rstrip("\r")))
+                if not line:
+                    continue
+                preview = _terminal_safe_text(line.rstrip("\r")[:600])
+                if len(line.rstrip("\r")) > 600:
+                    preview += " [line preview truncated]"
+                rendered = "  [SCAN] " + prefix + preview
+                if displayed + len(rendered) + 1 <= display_limit:
+                    _emit_line(rendered)
+                    displayed += len(rendered) + 1
+                elif not display_notice:
+                    _emit_line("  [SCAN] [live output capped; captured scanner evidence unchanged]")
+                    display_notice = True
+                    displayed = display_limit
 
     try:
         while True:
@@ -263,11 +279,16 @@ def _run_tool_quiet(command: list[str], timeout: int, cwd: str | None,
     # execution. Stderr is part of the combined presentation, not stdout.
     if stdout_capture is not None and out and not err:
         stdout_capture.append(bytes(stdout.buffer))
-    return ScannerOutput(
+    result = ScannerOutput(
         combined or "[!] Tool returned no output.",
         status="COMPLETE" if out else "FAILED",
         evidence=bool(out), exit_code=proc.returncode,
     )
+    # Attach the actual pipe boundaries, not markers parsed from child output.
+    # Consumers of machine-readable stdout must not interpret stderr as records.
+    result.process_stdout = out
+    result.process_stderr = err
+    return result
 
 
 def _run_tool_live(command: list[str], timeout: int, cwd: str | None,

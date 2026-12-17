@@ -88,6 +88,11 @@ def _finding(row, raw_scan: str, target: str, redact: bool, *, session: dict | N
     if not matched and confidence == "confirmed":
         confidence = "possible"
     name = str(row[2] or "Unnamed finding")
+    from penx_app.analysis.assessment_quality import clean_review_prose, qualify_recommendation
+    if confidence == "recommendation":
+        name, desc = qualify_recommendation(name, desc)
+    else:
+        desc = clean_review_prose(desc)
     # The same canonical report label must be used for both fingerprint/rule
     # hashing and its HTML/PDF/JSON/SARIF rendering. Never leave lone
     # surrogates in a hash input or in the public machine export.
@@ -134,12 +139,17 @@ def report_payload(data: dict, *, redact: bool = False) -> dict:
     php2shell = assess_php2shell(raw)
     findings = [_finding(row, raw, target, redact, session=data)
                 for row in ReportView.from_session(data).active_findings]
+    from penx_app.reporting.scan_coverage import coverage, nuclei_coverage_note
+    scan_coverage = coverage(data.get("scan_result") or raw, saved_raw=raw)
+    risk = str(summary[4] or "UNKNOWN").upper()
+    if scan_coverage["status"] == "PARTIAL" and risk == "LOW":
+        risk = "UNKNOWN"
     return {
         "schema": "penx-assessment-v1",
         "session": int(history[0]),
         "target": _mask(target, target, redact),
         "scan_date": str(history[2]),
-        "risk": str(summary[4] or "UNKNOWN").upper(),
+        "risk": risk,
         "findings": findings,
         "php2shell": php2shell,
         "limitations": [
@@ -147,7 +157,7 @@ def report_payload(data: dict, *, redact: bool = False) -> dict:
             "Scanner-quote-matched means an exact quote exists; not proof of exploitability.",
             "Full raw scanner output is omitted; bounded verified excerpts may be included.",
             "Redaction masks the assessed target and IPv4/IPv6 literals only; review before sharing."
-        ],
+        ] + ([nuclei_coverage_note(scan_coverage)] if nuclei_coverage_note(scan_coverage) else []),
     }
 
 

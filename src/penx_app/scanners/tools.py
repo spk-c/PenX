@@ -100,10 +100,9 @@ def tool_path(tool: str) -> str | None:
     scanner would use.
     """
     override = os.environ.get(f'PENX_{tool.upper()}_PATH', '').strip().strip('"')
-    if tool == 'httpx':
-        # The Linux distribution may expose the correct binary as
-        # httpx-toolkit, while an unrelated Python httpx is also on PATH.
-        return find_native('httpx')
+    if tool in {'nuclei', 'httpx', 'ffuf', 'subfinder', 'katana'}:
+        # Use the same portable/vendor/PATH lookup as the actual adapter.
+        return find_native(tool)
     return _executable(tool, override)
 
 
@@ -710,7 +709,8 @@ def run_nikto(target: str, *, cancel_event=None) -> str:
         # never upgrade an already FAILED scanner execution to PARTIAL.
         return ScannerOutput(str(result),
                              status="PARTIAL" if result.status == "COMPLETE" else result.status,
-                             evidence=False, reason="error")
+                             evidence=False, reason="error",
+                             diagnostics="Nikto stopped after connection errors; underlying cause not established")
     return result
 
 
@@ -915,7 +915,8 @@ def run_subfinder(target: str, *, cancel_event=None) -> ScannerOutput:
         found = set()
         malformed = 0
         valid_rows = 0
-        for line in str(outcome).splitlines():
+        process_diagnostics = bool(getattr(outcome, "process_stderr", ""))
+        for line in getattr(outcome, "process_stdout", str(outcome)).splitlines():
             if not line.strip():
                 continue
             try:
@@ -948,8 +949,19 @@ def run_subfinder(target: str, *, cancel_event=None) -> ScannerOutput:
                          + preview) if found else ""
             return ScannerOutput(note + inventory,
                                  status="PARTIAL" if valid_rows else "FAILED",
-                                 evidence=bool(found), diagnostics=diagnostics,
+                                 evidence=bool(found),
+                                 diagnostics=(f"{malformed} invalid JSONL records; "
+                                              "valid records retained; discovery incomplete"
+                                              + ("; " + diagnostics if diagnostics else "")),
                                  reason="parse_invalid")
+        if process_diagnostics:
+            note = "[!] Subfinder emitted separate process diagnostics; coverage remains incomplete."
+            inventory = ("\n[PASSIVE SUBDOMAIN INVENTORY — NOT ACTIVELY VERIFIED]\n" + preview) if found else ""
+            return ScannerOutput(note + inventory, status="PARTIAL",
+                                 evidence=bool(found),
+                                 diagnostics="Separate stderr diagnostics; stdout validated"
+                                             + ("; " + diagnostics if diagnostics else ""),
+                                 reason="partial")
         if not found:
             return ScannerOutput("[*] No in-scope subdomains discovered.", evidence=False)
         return ScannerOutput("[PASSIVE SUBDOMAIN INVENTORY — NOT ACTIVELY VERIFIED]\n" +

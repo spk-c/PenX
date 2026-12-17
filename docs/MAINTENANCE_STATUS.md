@@ -1,5 +1,9 @@
 # PenX — maintenance and release status
 
+## Candidate v0.6.3
+
+Source preparation only; publication is pending protected PR checks, post-merge CI and verified release artifacts. See [candidate notes](RELEASE_0.6.3_NOTES.md). The published v0.6.2 remains current.
+
 ## Current release: v0.6.2 (1 December 2026)
 
 **Published:** [PenX v0.6.2](https://github.com/spk-c/PenX/releases/tag/v0.6.2) from immutable commit [`aa9bba8`](https://github.com/spk-c/PenX/commit/aa9bba8e3e37c19efc3516f72d82ee868b5d5829). The [authorized Windows/Linux release workflow](https://github.com/spk-c/PenX/actions/runs/46657006206) passed all Linux/Kali, Windows installer, bundled dependency, offline regression, SHA-256, SBOM and build-manifest checks before publication.

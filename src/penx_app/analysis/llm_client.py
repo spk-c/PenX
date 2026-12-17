@@ -315,7 +315,7 @@ def probe_model_capabilities(*, url: str, models_url: str, model_name: str,
     return results
 
 def complete_chat(messages: list, *, url: str, models_url: str, model_name: str,
-                  api_key: str = "", max_tokens: int = 8192, timeout: int = 600,
+                  api_key: str = "", max_tokens: int | None = 8192, timeout: int = 600,
                   temperature: float = 0.7, top_k: int = 10,
                   top_p: float = 0.9, response_format: dict | None = None,
                   stream_callback=None, http_post: Callable | None = None,
@@ -337,11 +337,12 @@ def complete_chat(messages: list, *, url: str, models_url: str, model_name: str,
         "model": model_id,
         "messages": messages,
         "stream": stream,
-        "max_tokens": max_tokens,
         "temperature": temperature,
         "top_k": top_k,
         "top_p": top_p,
     }
+    if max_tokens is not None:
+        payload["max_tokens"] = max_tokens
     if response_format is not None:
         payload["response_format"] = response_format
     if not stream:

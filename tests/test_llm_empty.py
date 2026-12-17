@@ -112,6 +112,7 @@ class LLMEmptyResponseTests(unittest.TestCase):
         with patch.dict(os.environ, {"PENX_LIVE_OUTPUT": "1",
                                      "PENX_LLM_RETRY_EMPTY": "on",
                                      "PENX_LLM_RETRY_TOKENS": "16384"}), \
+             patch("penx_app.analysis.llm.MAX_TOKENS", 8192), \
              patch("penx_app.analysis.llm.complete_chat", side_effect=[
                  failed, ("local-qwen", "RISK_LEVEL: LOW\nSUMMARY: No verified CVEs")
              ]) as complete:
@@ -124,6 +125,29 @@ class LLMEmptyResponseTests(unittest.TestCase):
         self.assertNotIn("stream_callback", retry.kwargs)
         self.assertGreaterEqual(retry.kwargs["max_tokens"], 16384)
         self.assertIn("/no_think", retry.args[0][-1]["content"])
+
+    def test_server_managed_budget_is_opt_in_and_survives_retry(self):
+        from pathlib import Path
+        from penx_app.settings import load_settings
+        settings = load_settings(root=Path("."), env={"PENX_MAX_TOKENS": "0"})
+        self.assertIsNone(settings.MAX_TOKENS)
+        self.assertEqual(load_settings(root=Path("."), env={}).MAX_TOKENS, 8192)
+        response = Mock()
+        response.json.return_value = {"choices": [{"message": {"content": "OK"}}]}
+        post = Mock(return_value=response)
+        _, answer = complete_chat([], url="http://localhost:8080/v1/chat/completions",
+                                 models_url="http://localhost:8080/v1/models",
+                                 model_name="fixture-model", max_tokens=None, http_post=post)
+        self.assertEqual(answer, "OK")
+        self.assertNotIn("max_tokens", post.call_args.kwargs["json"])
+        with patch("penx_app.analysis.llm.MAX_TOKENS", None), \
+             patch.dict(os.environ, {"PENX_LLM_RETRY_EMPTY": "on"}), \
+             patch("penx_app.analysis.llm.complete_chat", side_effect=[
+                 EmptyModelResponse(finish_reason="length", reasoning_seen=True),
+                 ("fixture-model", "OK")
+             ]) as complete:
+            self.assertEqual(ask_llm([{"role": "user", "content": "fixture"}]), "OK")
+            self.assertIsNone(complete.call_args.kwargs["max_tokens"])
 
     def test_retry_off_fails_with_explanation(self):
         error = EmptyModelResponse(finish_reason="length", reasoning_seen=True)
